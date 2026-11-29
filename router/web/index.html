@@ -2621,8 +2621,9 @@ function dSpark(id,pts,{cls='',zero=false,min,max,from,to,left=dashP().left}={})
   const box=$(id);if(!box)return;box.className='dash-spark '+cls;
   const p=(pts||[]).filter(q=>Number.isFinite(q[0])&&Number.isFinite(q[1])).sort((a,b)=>a[0]-b[0]);
   if(p.length<2){box.innerHTML='<div class="sp-empty">Collecting readings…</div>';return;}
-  // The time axis is the whole period, not just where the readings happen to fall, so a late start or a gap shows as empty space.
-  const x0=Number.isFinite(from)?from:p[0][0],x1=Number.isFinite(to)?to:p[p.length-1][0],span=Math.max(1,x1-x0);
+  // The time axis starts at the period's start, so a late start or a gap shows as empty space, and ends now, never later
+  // (Dad, 29 Nov): Today runs midnight to now across the full width and squeezes as the day goes on.
+  const last=p[p.length-1][0],x0=Number.isFinite(from)?from:p[0][0],x1=Number.isFinite(to)?Math.min(to,Math.max(Date.now(),last)):last,span=Math.max(1,x1-x0);
   const ys=p.map(q=>q[1]);let lo=min??Math.min(...ys),hi=max??Math.max(...ys);if(zero){lo=Math.min(lo,0);hi=Math.max(hi,0);}if(hi-lo<1e-6)hi=lo+1;
   const X=x=>(Math.max(0,Math.min(1,(x-x0)/span))*200).toFixed(1),Y=y=>(60-(y-lo)/(hi-lo)*56).toFixed(1);
   const gaps=p.slice(1).map((q,i)=>q[0]-p[i][0]).sort((a,b)=>a-b),brk=Math.max(gaps[Math.floor(gaps.length/2)]*2.5,1000);
