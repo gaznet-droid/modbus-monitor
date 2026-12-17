@@ -22,6 +22,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from auth import AuthError
+import widget as widget_summary
 
 LOG = logging.getLogger("modbus-monitor")
 WINDOWS = {"15m": 900, "30m": 1800, "1h": 3600, "2h": 7200,
@@ -403,7 +404,8 @@ ICON_FILES={
 # OAuth callback, and static files that are public in the repo anyway. Everything else needs a session.
 AUTH_PUBLIC={"/login","/enrol","/auth.js","/health","/version","/api/integrations/ewelink/callback",
     "/auth/google/start","/auth/google/callback","/auth/passkey/options","/auth/passkey/login",
-    "/auth/passkey/register-options","/auth/passkey/register","/chart.umd.min.js","/ewelink.js"}|set(ICON_FILES)
+    "/auth/passkey/register-options","/auth/passkey/register","/chart.umd.min.js","/ewelink.js",
+    "/api/widget"}|set(ICON_FILES)
 AUTH_PAGES={"/login":"login.html","/enrol":"login.html","/admin":"admin.html"}
 
 # Signed-in pages and their scripts. three.js is vendored so the 3D solar page needs no outside host.
@@ -429,6 +431,7 @@ def rewrite_bonds_html(body):
 
 def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_port=None,
             juwai_local=None, juwai_source="cloud", epever=None, network=None):
+    widget_cache={}
     # Juwai readings come from one source: juwai_source ("cloud" or "local") picks what everyone sees.
     juwai_sources={"cloud":tuya,"local":juwai_local}
     class Handler(BaseHTTPRequestHandler):
@@ -698,6 +701,31 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                     # House-network addresses: only with login on, and only for someone signed in.
                     if query: raise ValueError()
                     return self.send(200,network())
+                if parsed.path=="/api/widget":
+                    # Public, read-only summary for the iPhone widget: plain figures only (see widget.py).
+                    if query: raise ValueError()
+                    now=int(time.time()*1000)
+                    cached=widget_cache.get("v")
+                    if cached is None or now-cached[0]>=20000:
+                        try:
+                            live=store.live(window="1d")
+                        except (OSError,RuntimeError,sqlite3.Error):
+                            live=None
+                        def safe(call):
+                            try: return call()
+                            except (OSError,RuntimeError,ValueError,KeyError,sqlite3.Error): return None
+                        plugs=safe(ewelink.latest) if ewelink is not None else None
+                        wh={}
+                        for slug in widget_summary.INVERTERS:
+                            result=safe(lambda: ewelink.history(slug,"today")["energy"]["wh"]) if ewelink is not None else None
+                            wh[slug]=result if isinstance(result,(int,float)) else None
+                        energy=(live or {}).get("energy") or {}
+                        body=widget_summary.build(now,live,plugs,safe(epever.latest) if epever is not None else None,
+                                                  wh,energy.get("import_wh"),energy.get("export_wh"))
+                        cached=widget_cache["v"]=(now,body)
+                    if cached[1] is None:
+                        return self.send(503,{"error":"No readings yet"})
+                    return self.send(200,cached[1])
                 if parsed.path=="/api/live":
                     since=int(query.get("since",["0"])[0])
                     if not 0<=since<=int(time.time()*1000)+60000:
