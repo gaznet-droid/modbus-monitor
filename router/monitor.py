@@ -409,7 +409,9 @@ AUTH_PUBLIC={"/login","/enrol","/auth.js","/health","/version","/api/integration
 AUTH_PAGES={"/login":"login.html","/enrol":"login.html","/admin":"admin.html"}
 
 # Signed-in pages and their scripts. three.js is vendored so the 3D solar page needs no outside host.
-PAGES={"/solar":"solar.html","/devices":"devices.html"}
+PAGES={"/solar":"solar.html","/devices":"devices.html","/android":"android.html"}
+# Signed-in file downloads: the Android widget app. Named files only, never a path built from the request.
+DOWNLOADS={"/downloads/ModPi-Energy.apk":("downloads/ModPi-Energy.apk","application/vnd.android.package-archive")}
 SCRIPTS={"/three.module.min.js":"three.module.min.js","/three-orbit.js":"three-orbit.js"}
 
 BONDS_PREFIX="/bonds"
@@ -439,7 +441,7 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
         def setup(self):
             self.request.settimeout(10)
             super().setup()
-        def send(self, status, body, kind="application/json; charset=utf-8", cache=None):
+        def send(self, status, body, kind="application/json; charset=utf-8", cache=None, headers=None):
             if isinstance(body,dict):
                 body=json.dumps(body,separators=(",",":"),allow_nan=False).encode()
             self.send_response(status)
@@ -448,6 +450,8 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
             self.send_header("Cache-Control",cache or ("no-store" if "json" in kind or "html" in kind else "public, max-age=300"))
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Referrer-Policy","no-referrer")
+            for name,value in (headers or {}).items():
+                self.send_header(name,value)
             for cookie in getattr(self,"cookies",()):
                 self.send_header("Set-Cookie",cookie)
             self.end_headers()
@@ -473,7 +477,7 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                 return True
             if path in AUTH_PUBLIC:
                 return True
-            if path in ("/","/index.html","/admin") or path in PAGES or bonds_path(path): self.redirect("/login")
+            if path in ("/","/index.html","/admin") or path in PAGES or path in DOWNLOADS or bonds_path(path): self.redirect("/login")
             else: self.send(401,{"error":"Sign in required"})
             return False
         def auth_post(self, path):
@@ -640,6 +644,11 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                 if parsed.path in PAGES:
                     if query: raise ValueError()
                     return self.send(200,(web/PAGES[parsed.path]).read_bytes(),"text/html; charset=utf-8")
+                if parsed.path in DOWNLOADS:
+                    if query: raise ValueError()
+                    name,kind=DOWNLOADS[parsed.path]
+                    return self.send(200,(web/name).read_bytes(),kind,cache="private, no-cache",
+                                     headers={"Content-Disposition":'attachment; filename="'+name.rsplit("/",1)[-1]+'"'})
                 if parsed.path in SCRIPTS:
                     return self.send(200,(web/SCRIPTS[parsed.path]).read_bytes(),"text/javascript; charset=utf-8")
                 if parsed.path=="/chart.umd.min.js":

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Android widget · Live Power Monitor</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#090d16">
+  <style>
+    :root { --bg-base:#090d16; --card-bg:#141c2e; --border:#222f49; --text-main:#f8fafc; --text-muted:#94a3b8; --import-color:#38bdf8; --amber:#f2b13c; --ok:#34d399; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg-base); color:var(--text-main); padding:1rem; }
+    main { max-width:640px; margin:0 auto; display:flex; flex-direction:column; gap:1rem; }
+    header { display:flex; align-items:center; gap:.7rem; padding:.5rem 0; }
+    h1 { font-size:1.5rem; } h2 { font-size:1.05rem; margin-bottom:.5rem; }
+    a { color:var(--import-color); }
+    .back { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; flex-shrink:0; border-radius:10px; border:1px solid var(--border); background:#1e293b; color:var(--text-main); }
+    .back:hover { border-color:var(--import-color); color:var(--import-color); } .back:focus-visible { outline:2px solid var(--text-main); outline-offset:2px; }
+    section { background:var(--card-bg); border:1px solid var(--border); border-radius:14px; padding:1rem 1.2rem; }
+    p, li { color:var(--text-muted); line-height:1.5; font-size:1rem; }
+    ol { padding-left:1.3rem; display:flex; flex-direction:column; gap:.55rem; }
+    li strong, p strong { color:var(--text-main); }
+    .note { border-color:#6b4f12; background:#1d1a12; }
+    .note p { color:#f3deb0; }
+    .btn { display:flex; align-items:center; justify-content:center; gap:.6rem; min-height:56px; border-radius:12px; background:var(--amber); color:#1b1b1f; font-weight:700; font-size:1.1rem; text-decoration:none; }
+    .btn:hover { filter:brightness(1.08); } .btn:focus-visible { outline:2px solid var(--text-main); outline-offset:3px; }
+    .small { font-size:.85rem; margin-top:.5rem; }
+    .addr { display:flex; gap:.5rem; margin-top:.4rem; }
+    .addr input { flex:1; min-width:0; min-height:44px; padding:.5rem .7rem; border-radius:10px; border:1px solid var(--border); background:#0d1424; color:var(--text-main); font:inherit; font-size:.9rem; }
+    .addr button { min-height:44px; padding:0 1rem; border-radius:10px; border:1px solid var(--border); background:#1e293b; color:var(--text-main); font:inherit; font-weight:600; cursor:pointer; }
+    .addr button:hover { border-color:var(--import-color); }
+    #warn { color:var(--amber); font-size:.9rem; margin-top:.5rem; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="back" href="/" aria-label="Back to the monitor" title="Back to the monitor"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <h1>Android widget</h1>
+  </header>
+
+  <section class="note">
+    <p><strong>It updates by itself every 15 minutes.</strong> To see the latest numbers right now, <strong>tap the widget</strong>.</p>
+  </section>
+
+  <section>
+    <h2>1. Download</h2>
+    <a class="btn" href="/downloads/ModPi-Energy.apk" download>Download ModPi Energy</a>
+    <p class="small">When it finishes, tap the downloaded file to install it. If Android asks, allow installs from this app.</p>
+  </section>
+
+  <section>
+    <h2>2. Set it up</h2>
+    <ol>
+      <li>Open <strong>ModPi Energy</strong>.</li>
+      <li>Copy this address and paste it into the box:
+        <div class="addr"><input id="addr" type="text" readonly aria-label="Widget address"><button id="copy" type="button">Copy</button></div>
+        <p id="warn" hidden>Open this page from the secure (https) address, so the address here works.</p>
+      </li>
+      <li>Tap <strong>Save and test</strong>. The numbers should appear.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>3. Add the widget</h2>
+    <ol>
+      <li>Touch and hold an empty space on the Home Screen.</li>
+      <li>Tap <strong>Widgets</strong>, find <strong>ModPi Energy</strong>, and drag it onto the screen.</li>
+    </ol>
+  </section>
+</main>
+<script>
+const addr=document.getElementById('addr');
+addr.value=location.origin+'/api/widget';
+if(location.protocol!=='https:')document.getElementById('warn').hidden=false;
+document.getElementById('copy').addEventListener('click',async()=>{
+  const b=document.getElementById('copy');
+  try{await navigator.clipboard.writeText(addr.value);b.textContent='Copied';}
+  catch{addr.select();b.textContent='Select and copy';}
+  setTimeout(()=>b.textContent='Copy',2500);
+});
+</script>
+</body>
+</html>

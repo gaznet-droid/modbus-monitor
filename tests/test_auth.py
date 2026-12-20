@@ -148,6 +148,25 @@ class AuthHttpTests(AuthHttpBase):
             self.assertIn('text/html', r.headers['Content-Type']); self.assertEqual(r.headers['Cache-Control'], 'no-store')
         self.assertEqual(self.status('/solar?x=1', cookie=cookie)[0], 400)
 
+    def test_android_widget_page_and_download_need_sign_in(self):
+        for path in ['/android', '/downloads/ModPi-Energy.apk']:
+            self.assertEqual(self.status(path)[0], 200, path)        # login off: open like the rest
+        self.enable()
+        for path in ['/android', '/downloads/ModPi-Energy.apk']:
+            self.assertEqual(self.status(path), (303, '/login'), path)
+        _, cookie = self.google()
+        with self.request('/android', cookie=cookie) as r:
+            self.assertEqual(r.status, 200); page = r.read().decode()
+            self.assertIn('text/html', r.headers['Content-Type'])
+        self.assertIn('/downloads/ModPi-Energy.apk', page)
+        with self.request('/downloads/ModPi-Energy.apk', cookie=cookie) as r:
+            self.assertEqual(r.status, 200); apk = r.read()
+            self.assertEqual(r.headers['Content-Type'], 'application/vnd.android.package-archive')
+            self.assertIn('attachment', r.headers['Content-Disposition'])
+        self.assertTrue(apk.startswith(b'PK'))                       # an APK is a zip
+        self.assertEqual(self.status('/downloads/ModPi-Energy.apk?x=1', cookie=cookie)[0], 400)
+        self.assertEqual(self.status('/downloads/other.apk', cookie=cookie)[0], 404)
+
     def test_devices_page_needs_sign_in(self):
         self.assertEqual(self.status('/devices')[0], 200)            # login off: open like the rest
         self.enable()

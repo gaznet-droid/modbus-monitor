@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">ModPi Energy</string>
+    <string name="widget_description">Solar, import, house and battery from ModPi.</string>
+</resources>
