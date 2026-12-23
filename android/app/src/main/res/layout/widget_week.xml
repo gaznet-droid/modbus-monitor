@@ -49,14 +49,19 @@
             <TextView
                 android:id="@+id/weekLabel"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="17dp"
+                android:autoSizeMaxTextSize="12dp"
+                android:autoSizeMinTextSize="8dp"
+                android:autoSizeStepGranularity="0.5dp"
+                android:autoSizeTextType="uniform"
                 android:ellipsize="end"
-                android:singleLine="true"
+                android:gravity="center_vertical"
+                android:maxLines="1"
                 android:text="Last 7 days"
                 android:textColor="#B86E00"
-                android:textSize="12sp"
                 android:textStyle="bold" />
 
+            <!-- Sized in dp: this column is a fixed width, so larger phone text would cut off the unit. -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -70,7 +75,7 @@
                     android:singleLine="true"
                     android:text="–"
                     android:textColor="#17171A"
-                    android:textSize="25sp"
+                    android:textSize="25dp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -80,7 +85,7 @@
                     android:singleLine="true"
                     android:text="kWh"
                     android:textColor="#17171A"
-                    android:textSize="13sp"
+                    android:textSize="13dp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -90,7 +95,7 @@
                 android:layout_height="wrap_content"
                 android:singleLine="true"
                 android:textColor="#6B6B70"
-                android:textSize="10sp"
+                android:textSize="10dp"
                 android:visibility="gone" />
         </LinearLayout>
 

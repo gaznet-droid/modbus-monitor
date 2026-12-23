@@ -18,6 +18,7 @@ object WeekRender {
     private const val PADDING_DP = 16
     private const val LEFT_DP = 112      // the total's column in widget_week.xml
     private const val HEADER_DP = 34     // the title row and the gap under it
+    private const val NOTE_MIN_DP = 140  // the least height that fits a third line under the total
 
     private fun ago(ts: Long, now: Long): String? {
         val mins = ((now - ts) / 60000).toInt()
@@ -32,11 +33,14 @@ object WeekRender {
     fun views(c: Context, week: Week?, note: String?, widthDp: Int, heightDp: Int, now: Long = System.currentTimeMillis()): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_week)
         val suffix = note ?: week?.let { ago(it.ts, now) }
-        v.setTextViewText(R.id.weekLabel, if (suffix == null) "Last 7 days" else "7 days · $suffix")
         v.setTextViewText(R.id.weekTotal, week?.let { String.format(Locale.UK, if (it.totalKwh < 100) "%.2f" else "%.1f", it.totalKwh) } ?: DASH)
-        val missing = week != null && week.daysCounted < week.days.size
-        v.setTextViewText(R.id.weekNote, if (missing) "${week!!.daysCounted} of ${week.days.size} days" else "")
-        v.setViewVisibility(R.id.weekNote, if (missing) android.view.View.VISIBLE else android.view.View.GONE)
+        val counted = week?.takeIf { it.daysCounted < it.days.size }?.let { "${it.daysCounted} of ${it.days.size} days" }
+        val roomForNote = heightDp >= NOTE_MIN_DP      // on a short widget the count goes in the label instead
+        val days = if (roomForNote) null else counted
+        v.setTextViewText(R.id.weekLabel, if (suffix == null) days ?: "Last 7 days" else "${days ?: "7 days"} · $suffix")
+        val showNote = counted != null && roomForNote
+        v.setTextViewText(R.id.weekNote, if (showNote) counted else "")
+        v.setViewVisibility(R.id.weekNote, if (showNote) android.view.View.VISIBLE else android.view.View.GONE)
         if (week != null) {
             val w = max(widthDp - 2 * PADDING_DP - LEFT_DP, 90)
             val h = max(heightDp - 2 * PADDING_DP - HEADER_DP, 40)
