@@ -88,7 +88,8 @@ class WidgetWeekTests(unittest.TestCase):
     def test_total_leaves_unknown_days_out_and_says_so(self):
         out = w.build_week(NOW, [("2026-12-20", 1500.0), ("2026-12-21", None), ("2026-12-22", 2000.0)])
         self.assertEqual((out["totalKwh"], out["daysCounted"]), (3.5, 2))
-        self.assertEqual(out["days"][1], {"date": "2026-12-21", "kwh": None})
+        self.assertEqual(out["days"][1], {"date": "2026-12-21", "kwh": None, "importedKwh": None})
+        self.assertEqual((out["totalKwh"], out["daysCounted"], out["ts"]), (3.5, 2, NOW))  # original fields unchanged
         self.assertIsNone(w.build_week(NOW, [("2026-12-21", None)]))
 
     def test_seven_uk_days_across_the_clock_change(self):
@@ -113,11 +114,58 @@ class WidgetWeekTests(unittest.TestCase):
 
         finished = {}
         first = m.house_week(FakeStore(), FakePlugs(), NOW, finished)
-        self.assertEqual([wh for _, wh in first], [1300.0] * 7)
+        self.assertEqual([(wh, imported) for _, wh, imported in first], [(1300.0, 1000.0)] * 7)
         self.assertEqual(len(calls), 7)
         m.house_week(FakeStore(), FakePlugs(), NOW + 1000, finished)
         self.assertEqual(len(calls), 8)
-        self.assertEqual([wh for _, wh in m.house_week(FakeStore(), None, NOW, {})], [None] * 7)
+        self.assertEqual([(wh, imported) for _, wh, imported in m.house_week(FakeStore(), None, NOW, {})],
+                         [(None, 1000.0)] * 7)   # imported is known from the meter alone
+        calls.clear()
+        self.assertEqual(len(m.house_week(FakeStore(), FakePlugs(), NOW, {}, count=14)), 14)
+        self.assertEqual(len(calls), 14)
+
+    def test_comparisons_use_finished_days_and_yesterday_at_the_same_time(self):
+        days = [("2026-12-%02d" % d, wh, 500.0) for d, wh in
+                zip(range(17, 24), [2000.0, None, 1000.0, 3000.0, 1000.0, 2000.0, 5000.0])]
+        previous = [("2026-12-%02d" % d, 1000.0, 400.0) for d in range(10, 17)]
+        out = w.build_week(NOW, days, previous, yesterday_same_time_wh=4000.0)
+        self.assertEqual(out["averageKwhPerDay"], 1.8)          # finished counted days only, not today
+        self.assertEqual(out["averageDaysCounted"], 5)
+        self.assertEqual(out["highestDay"], {"date": "2026-12-20", "kwh": 3.0})
+        self.assertEqual(out["todayVsYesterday"], {"todayKwh": 5.0, "yesterdayKwh": 4.0,
+                                                   "deltaKwh": 1.0, "deltaPct": 25.0})
+        self.assertEqual(out["previousWeek"], {"totalKwh": 7.0, "daysCounted": 7,
+                                               "averageKwhPerDay": 1.0})
+        self.assertEqual(out["days"][-1]["importedKwh"], 0.5)
+
+    def test_previous_week_is_suppressed_without_five_counted_days_each(self):
+        days = [("2026-12-%02d" % d, 1000.0, None) for d in range(17, 24)]
+        sparse = [("2026-12-%02d" % d, wh, None) for d, wh in
+                  zip(range(10, 17), [1000.0, None, None, 1000.0, None, 1000.0, 1000.0])]
+        self.assertIsNone(w.build_week(NOW, days, sparse, 1000.0)["previousWeek"])
+        sparse_now = [("2026-12-%02d" % d, wh, None) for d, wh in
+                      zip(range(17, 24), [1000.0, None, None, None, 1000.0, 1000.0, 1000.0])]
+        full = [("2026-12-%02d" % d, 1000.0, None) for d in range(10, 17)]
+        self.assertIsNone(w.build_week(NOW, sparse_now, full, 1000.0)["previousWeek"])
+
+    def test_today_vs_yesterday_unknowns_and_zero(self):
+        days = [("2026-12-22", 1000.0, None), ("2026-12-23", 500.0, None)]
+        out = w.build_week(NOW, days, None, yesterday_same_time_wh=0.0)
+        self.assertEqual(out["todayVsYesterday"]["deltaKwh"], 0.5)
+        self.assertIsNone(out["todayVsYesterday"]["deltaPct"])   # never divide by zero
+        out = w.build_week(NOW, days, None, yesterday_same_time_wh=None)
+        self.assertEqual(out["todayVsYesterday"], {"todayKwh": 0.5, "yesterdayKwh": None,
+                                                   "deltaKwh": None, "deltaPct": None})
+
+    def test_yesterday_same_time_is_uk_wall_clock(self):
+        now = 1792926000000                                     # 25 Oct 2026, 11:00 UK, clocks went back
+        start, end = m.yesterday_same_time_bounds(now)
+        self.assertEqual((end - start) / 3600000, 11)           # yesterday 00:00 to 11:00, wall clock
+        self.assertEqual(m.datetime.fromtimestamp(end / 1000, m.LONDON).hour, 11)
+        just_after = int(m.datetime(2026, 12, 23, 0, 5, tzinfo=m.LONDON).timestamp() * 1000)
+        start, end = m.yesterday_same_time_bounds(just_after)
+        self.assertEqual((end - start) / 60000, 5)
+        self.assertEqual(m.datetime.fromtimestamp(start / 1000, m.LONDON).day, 22)
 
 
 class FakeAuth:

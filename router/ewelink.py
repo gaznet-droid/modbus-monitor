@@ -469,6 +469,11 @@ class Ewelink:
                 points=[[ts,total/count] for ts,(total,count) in sorted(points.items())],
                 bucket_ms=bucket,bucket_unit=unit,energy=period_energy(readings,start,end,
                     window in COUNTER_WINDOWS,baseline),**plans)
+            if window in ('15m','live'):
+                # The readings themselves, for graphs that must show sharp on/off edges
+                # (Dad, 23 Dec: the past-hour fridge graph was too rounded). Display only:
+                # points, bins and energy above keep the five-minute accounting.
+                result['fine_points']=[[ts,power] for ts,power,_ in readings if power is not None]
             # One cached period per device; browser reads never call the vendor.
             self.history_cache[slug]=(window,time.monotonic()+60,result)
             return result

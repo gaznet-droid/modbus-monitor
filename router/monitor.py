@@ -431,27 +431,51 @@ def rewrite_bonds_html(body):
         body=body.replace(attr,attr[:-1]+BONDS_PREFIX.encode()+b"/")
     return body.replace(b"<header>",b"<header>"+BONDS_BACK,1)
 
-def week_days(now):
-    """The last seven UK days, today last: [(date, start ms, end ms)], today ending now."""
+def week_days(now, count=7):
+    """The last count UK days, today last: [(date, start ms, end ms)], today ending now.
+    Day boundaries are Europe/London whatever timezone the viewer is in."""
     midnight=datetime.fromtimestamp(now/1000,LONDON).replace(hour=0,minute=0,second=0,microsecond=0)
-    starts=[midnight-timedelta(days=n) for n in range(6,-1,-1)]
+    starts=[midnight-timedelta(days=n) for n in range(count-1,-1,-1)]
     edges=[int(d.timestamp()*1000) for d in starts]+[now]
-    return [(d.strftime("%Y-%m-%d"),a,b) for d,a,b in zip(starts,edges,edges[1:]) if b>a]
+    return [(d.strftime("%Y-%m-%d"),a,b) for d,a,b in zip(starts,edges,edges[1:])]
 
-def house_week(store, ewelink, now, finished):
-    """House energy for each of the last seven days. finished keeps days that are over, so only today is re-added."""
+def yesterday_same_time_bounds(now):
+    """Yesterday UK midnight to the same UK wall-clock time as now: (start ms, end ms).
+    Wall-clock, not elapsed hours, so clock-change days still compare like with like."""
+    local=datetime.fromtimestamp(now/1000,LONDON)
+    yesterday=(local-timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0)
+    target=datetime(yesterday.year,yesterday.month,yesterday.day,
+                    local.hour,local.minute,local.second,local.microsecond,tzinfo=LONDON)
+    return int(yesterday.timestamp()*1000),int(target.timestamp()*1000)
+
+def house_between(store, ewelink, start, end):
+    """(house Wh, imported Wh) between two times, each None when it cannot be known.
+    Imported needs only the meter's coverage; house also needs all three inverters."""
+    if end<=start:
+        return None,None
+    try:
+        meter=store.energy(start,end)
+        parts=[ewelink.day_energy(slug,start,end) if ewelink is not None else None
+               for slug in widget_summary.INVERTERS]
+    except (OSError,RuntimeError,ValueError,KeyError,sqlite3.Error):
+        return None,None
+    elapsed=(end-start)/1000
+    imported=meter["import_wh"] if meter and widget_summary.day_ok(elapsed,meter["coverage_s"]) else None
+    return widget_summary.house_wh(meter,elapsed,parts),imported
+
+def house_week(store, ewelink, now, finished, count=7):
+    """House and imported energy for each of the last count UK days, today last.
+    finished keeps days that are over, so only today is re-added."""
     days=[]
-    for date,start,end in week_days(now):
-        wh=finished.get(date)
-        if wh is None:
-            try:
-                parts=[ewelink.day_energy(slug,start,end) if ewelink is not None else None for slug in widget_summary.INVERTERS]
-                wh=widget_summary.house_wh(store.energy(start,end),(end-start)/1000,parts)
-            except (OSError,RuntimeError,ValueError,KeyError,sqlite3.Error):
-                wh=None
-            if wh is not None and end<now: finished[date]=wh
-        days.append((date,wh))
-    for date in set(finished)-{d for d,_ in days}: del finished[date]
+    for date,start,end in week_days(now,count):
+        cached=finished.get(date)
+        if cached is None:
+            wh,imported=house_between(store,ewelink,start,end)
+            if wh is not None and end<now: finished[date]=(wh,imported)
+        else:
+            wh,imported=cached
+        days.append((date,wh,imported))
+    for date in set(finished)-{d for d,_,_ in days}: del finished[date]
     return days
 
 def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_port=None,
@@ -767,8 +791,11 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                     with week_lock:
                         cached=week_cache["v"]
                         if cached is None or now-cached[0]>=300000:
-                            days=house_week(store,ewelink,now,week_cache["finished"])
-                            cached=week_cache["v"]=(now,widget_summary.build_week(now,days))
+                            fortnight=house_week(store,ewelink,now,week_cache["finished"],count=14)
+                            y_start,y_end=yesterday_same_time_bounds(now)
+                            yesterday_wh,_=house_between(store,ewelink,y_start,y_end)
+                            cached=week_cache["v"]=(now,widget_summary.build_week(
+                                now,fortnight[-7:],fortnight[:-7],yesterday_wh))
                     if cached[1] is None:
                         return self.send(503,{"error":"No readings yet"})
                     return self.send(200,cached[1])

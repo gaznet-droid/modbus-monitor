@@ -103,12 +103,45 @@ def house_wh(meter, elapsed_s, inverter_wh):
     return max(0.0, meter["import_wh"] - meter["export_wh"] + sum(inverter_wh))
 
 
-def build_week(now, days):
-    """GET /api/widget/week, public like /api/widget. days: [(date "YYYY-MM-DD", house Wh or None)], oldest
-    first, today last and still counting. A day with gaps is null and is left out of totalKwh, and
-    daysCounted says how many days the total holds. None when no day is known."""
-    known = [wh for _, wh in days if wh is not None]
+def _day(day):
+    """(date, house Wh or None, imported Wh or None); older two-part days still work."""
+    return day[0], day[1], day[2] if len(day) > 2 else None
+
+
+def build_week(now, days, previous_days=None, yesterday_same_time_wh=None):
+    """GET /api/widget/week, public like /api/widget. days: [(date "YYYY-MM-DD", house Wh or None,
+    imported Wh or None)], oldest first, today last and still counting. A day with gaps is null and
+    is left out of totalKwh, and daysCounted says how many days the total holds. None when no day
+    is known. The comparison fields are additions; the original fields keep their meaning so the
+    installed Android widget keeps working. Averages and the highest day use finished days only,
+    todayVsYesterday compares today so far with yesterday at the same UK time (never a full
+    yesterday), and previousWeek is null unless both weeks have at least five counted days."""
+    days = [_day(day) for day in days]
+    known = [wh for _, wh, _ in days if wh is not None]
     if not known:
         return None
+    finished = [(date, wh) for date, wh, _ in days[:-1] if wh is not None]
+    today_wh = days[-1][1] if days else None
+    delta = None if today_wh is None or yesterday_same_time_wh is None else today_wh - yesterday_same_time_wh
+    previous = [_day(day) for day in previous_days] if previous_days else []
+    previous_known = [wh for _, wh, _ in previous if wh is not None]
+    previous_week = None
+    if len(known) >= 5 and len(previous_known) >= 5:
+        previous_week = {"totalKwh": round(sum(previous_known) / 1000, 2),
+                         "daysCounted": len(previous_known),
+                         "averageKwhPerDay": round(sum(previous_known) / len(previous_known) / 1000, 2)}
+    highest = max(finished, key=lambda day: day[1]) if finished else None
     return {"ts": int(now), "totalKwh": round(sum(known) / 1000, 2), "daysCounted": len(known),
-            "days": [{"date": date, "kwh": _round(None if wh is None else wh / 1000, 2)} for date, wh in days]}
+            "days": [{"date": date, "kwh": _round(None if wh is None else wh / 1000, 2),
+                      "importedKwh": _round(None if imported is None else imported / 1000, 2)}
+                     for date, wh, imported in days],
+            "averageKwhPerDay": _round(sum(wh for _, wh in finished) / len(finished) / 1000, 2) if finished else None,
+            "averageDaysCounted": len(finished),
+            "todayVsYesterday": {
+                "todayKwh": _round(None if today_wh is None else today_wh / 1000, 2),
+                "yesterdayKwh": _round(None if yesterday_same_time_wh is None else yesterday_same_time_wh / 1000, 2),
+                "deltaKwh": _round(None if delta is None else delta / 1000, 2),
+                "deltaPct": _round(delta / yesterday_same_time_wh * 100, 1)
+                            if delta is not None and yesterday_same_time_wh else None},
+            "previousWeek": previous_week,
+            "highestDay": {"date": highest[0], "kwh": round(highest[1] / 1000, 2)} if highest else None}

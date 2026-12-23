@@ -829,7 +829,7 @@
         .dash-move button:disabled { opacity:.35; cursor:default; }
         .dash-move svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
         .dash-grid.editing .dash-move { display:inline-flex; }
-        .dash-grid.editing .dash-chev { display:none; }
+        .dash-grid.editing .dash-chev, .dash-grid.editing #dcHouseTag { display:none; }
         .dash-grid.editing .dash-card { cursor:default; outline:1px dashed rgba(56,189,248,.5); outline-offset:-1px; animation:dashWobble .32s ease-in-out infinite alternate; }
         .dash-grid.editing .dash-card:nth-child(even) { animation-delay:-.16s; animation-direction:alternate-reverse; }
         @keyframes dashWobble { from { transform:rotate(-.5deg); } to { transform:rotate(.5deg); } }
@@ -861,6 +861,14 @@
         .dash-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin-top:auto; }
         .dash-facts dt { font-size:.7rem; color:var(--text-muted); }
         .dash-facts dd { font-size:.95rem; font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+        .dash-facts.trend { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        .trend-bars { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.5rem; align-items:end; min-height:96px; }
+        .trend-day { display:flex; flex-direction:column; align-items:center; gap:.25rem; min-width:0; font-size:.68rem; color:var(--text-muted); }
+        .trend-val { font-variant-numeric:tabular-nums; font-weight:600; color:var(--text-main); white-space:nowrap; }
+        .trend-track { width:100%; max-width:34px; height:56px; display:flex; align-items:flex-end; background:#0d1424; border-radius:5px; overflow:hidden; }
+        .trend-track span { display:block; width:100%; background:var(--import-color); opacity:.75; border-radius:5px 5px 0 0; }
+        .trend-day.today .trend-track span { background:var(--export-color); opacity:1; }
+        .trend-day.unknown .trend-track { align-items:center; justify-content:center; }
         .dash-batt { display:flex; align-items:center; gap:.6rem; }
         .dash-batt-bar { flex:1; height:10px; border-radius:6px; background:#0d1424; border:1px solid var(--border); overflow:hidden; }
         .dash-batt-bar span { display:block; height:100%; width:0; background:var(--export-color); transition:width .6s; }
@@ -962,6 +970,13 @@
       <div class="dash-main"><div class="dash-big" id="dcExBig">— Wh</div><div class="dash-tag" id="dcExTag">Since midnight</div></div>
       <div class="dash-spark" id="dcExSpark" role="img" aria-label="Export through today, by hour"></div>
       <dl class="dash-facts"><div><dt>Imported today</dt><dd id="dcExImp">—</dd></div><div><dt>Biggest export</dt><dd id="dcExPeak">—</dd></div><div><dt class="dash-plabel">Past hour</dt><dd id="dcExHour">—</dd></div></dl>
+    </article>
+    <article class="dash-card dash-wide" id="dcHouse" data-state="stale" aria-label="House energy, last seven UK days">
+      <header><h2>House energy</h2><span class="dash-tag" id="dcHouseTag">Waiting</span></header>
+      <div class="dash-main"><div class="dash-big" id="dcHouseBig">— kWh</div><div class="dash-tag">Today so far</div></div>
+      <div class="trend-bars" id="dcHouseBars" role="img" aria-label="House energy for each of the last seven UK days"></div>
+      <dl class="dash-facts trend"><div><dt>Vs yesterday by now</dt><dd id="dcHouseVs">—</dd></div><div><dt>Average finished day</dt><dd id="dcHouseAvg">—</dd></div><div><dt>Last week</dt><dd id="dcHousePrev">—</dd></div><div><dt>Highest finished day</dt><dd id="dcHouseHigh">—</dd></div></dl>
+      <p class="period-note" id="dcHouseNote">UK days · today still counting</p>
     </article>
   </div>
   <p class="period-note" id="dashNote" role="status">Loading readings…</p>
@@ -2620,7 +2635,7 @@ window.addEventListener('hashchange',openHashTab);
 
 // Dashboard tab: one card per live figure. Live numbers poll every 3 seconds; the small graphs and today's totals refresh every minute.
 let dashTimer=null,dashController=null,dashVersion=0,dashSlowAt=0,dashHomeAt=0;
-const dash={live:null,epever:null,plugs:null,home:null,hist:{},day:null,hour:null,todayWh:{}};
+const dash={live:null,epever:null,plugs:null,home:null,hist:{},day:null,hour:null,todayWh:{},week:null};
 // The period the card graphs show (Gareth, 25 Nov), chosen beside the pencil and remembered on this device. Today's totals stay today.
 const DASH_PERIODS={hour:{label:'Past hour',net:'1h',plug:'live',ep:'live',left:'60 min ago'},h4:{label:'Past 4 hours',net:'4h',plug:'4h',ep:'4h',left:'4 h ago'},today:{label:'Today',net:'1d',plug:'today',ep:'today',left:'midnight'}};
 let dashPeriod='hour';try{const v=localStorage.getItem('modpi-dash-period');if(DASH_PERIODS[v])dashPeriod=v;}catch(_){}
@@ -2629,11 +2644,11 @@ function stopDash(){dashVersion++;clearTimeout(dashTimer);dashTimer=null;dashCon
 const dN=(v,unit,d)=>Number.isFinite(v)?v.toLocaleString(undefined,{minimumFractionDigits:d??0,maximumFractionDigits:d??(Math.abs(v)<10?1:0)})+' '+unit:'—';
 const dWh=wh=>Number.isFinite(wh)?Math.round(wh).toLocaleString()+' Wh':'—';
 const dSet=(id,t)=>{const n=$(id);if(n)n.textContent=t;};
-const D_TAGS={dcNet:'dcNetTag',dcSolar:'dcSolarTag',dcEpever:'dcEpTag',dcFridge:'dcFrTag',dcGarden:'dcGaTag',dcExport:'dcExTag'};
+const D_TAGS={dcNet:'dcNetTag',dcSolar:'dcSolarTag',dcEpever:'dcEpTag',dcFridge:'dcFrTag',dcGarden:'dcGaTag',dcExport:'dcExTag',dcHouse:'dcHouseTag'};
 // act: 'on' (doing something: pulses), 'idle' (nothing happening: still, grey-blue), 'none' (a plain label).
 function dCard(id,state,tag,act='idle',tone=''){const c=$(id);c.dataset.state=state;c.dataset.act=state==='stale'?'idle':act;c.dataset.tone=tone;dSet(D_TAGS[id],tag);}
 // Small line graph into a box: pts are [x,y] pairs, y may be null for a gap. zero draws the zero line (for figures that go negative).
-function dSpark(id,pts,{cls='',zero=false,min,max,from,to,left=dashP().left}={}){
+function dSpark(id,pts,{cls='',zero=false,min,max,from,to,left=dashP().left,step=false}={}){
   const box=$(id);if(!box)return;box.className='dash-spark '+cls;
   const p=(pts||[]).filter(q=>Number.isFinite(q[0])&&Number.isFinite(q[1])).sort((a,b)=>a[0]-b[0]);
   if(p.length<2){box.innerHTML='<div class="sp-empty">Collecting readings…</div>';return;}
@@ -2644,7 +2659,7 @@ function dSpark(id,pts,{cls='',zero=false,min,max,from,to,left=dashP().left}={})
   const X=x=>(Math.max(0,Math.min(1,(x-x0)/span))*200).toFixed(1),Y=y=>(60-(y-lo)/(hi-lo)*56).toFixed(1);
   const gaps=p.slice(1).map((q,i)=>q[0]-p[i][0]).sort((a,b)=>a-b),brk=Math.max(gaps[Math.floor(gaps.length/2)]*2.5,1000);
   const base=Y(zero?0:lo);let body='',run=[];
-  const flush=()=>{if(run.length>1){const l=run.map((q,i)=>(i?'L':'M')+X(q[0])+' '+Y(q[1])).join('');body+='<path class="sp-area" d="'+l+'L'+X(run[run.length-1][0])+' '+base+'L'+X(run[0][0])+' '+base+'Z"/><path class="sp-line" d="'+l+'"/>';}
+  const flush=()=>{if(run.length>1){const l=step?run.map((q,i)=>i?'L'+X(q[0])+' '+Y(run[i-1][1])+'L'+X(q[0])+' '+Y(q[1]):'M'+X(q[0])+' '+Y(q[1])).join(''):run.map((q,i)=>(i?'L':'M')+X(q[0])+' '+Y(q[1])).join('');body+='<path class="sp-area" d="'+l+'L'+X(run[run.length-1][0])+' '+base+'L'+X(run[0][0])+' '+base+'Z"/><path class="sp-line" d="'+l+'"/>';}
     // Same rule as the big graphs: no dots, except a reading with a gap either side, which would otherwise not show at all.
     else if(run.length===1)body+='<path class="sp-dot" d="M'+X(run[0][0])+' '+Y(run[0][1])+'h0"/>';run=[];};
   if(zero)body+='<line class="sp-zero" x1="0" x2="200" y1="'+Y(0)+'" y2="'+Y(0)+'"/>';
@@ -2655,6 +2670,30 @@ const dPlug=id=>(dash.plugs?.devices||[]).find(d=>d.id===id);
 const dPlugLive=d=>!!d&&!!d.ts&&!d.stale&&d.online!==false&&Number.isFinite(d.power_w);
 const dPlugWhy=d=>!d||!d.ts?'No reading':d.stale?'Old reading':d.online===false?'Offline':'';
 function dLevel(soc){return soc<=10?'red':soc<=20?'amber':'ok';}
+
+// House energy trends: every figure is worked out by the server (/api/widget/week) on UK days;
+// the page only formats them. Date labels come from the server's UK date, never the phone clock.
+const dKwh=v=>Number.isFinite(v)?v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})+' kWh':'—';
+const dDayLabel=(date,short)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date||'');return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',...(short?{}:{day:'numeric',month:'short'})}):'—';};
+function renderHouse(){
+  const week=dash.week,days=week?.days||[],today=days[days.length-1];
+  dCard('dcHouse',days.length?'live':'stale',days.length?'Last 7 UK days':'Waiting','none');
+  $('dcHouseBig').textContent=dKwh(today?.kwh);
+  const max=Math.max(0.01,...days.map(d=>Number.isFinite(d.kwh)?d.kwh:0));
+  $('dcHouseBars').innerHTML=days.length?days.map((d,i)=>{
+    const known=Number.isFinite(d.kwh),label=dDayLabel(d.date)+(i===days.length-1?' (today, still counting)':'');
+    const title=label+': '+(known?dKwh(d.kwh)+' house':'not known')+(Number.isFinite(d.importedKwh)?', '+dKwh(d.importedKwh)+' imported':'');
+    return '<div class="trend-day'+(i===days.length-1?' today':'')+(known?'':' unknown')+'" title="'+title+'"><span class="trend-val">'+(known?d.kwh.toFixed(2):'—')+'</span><span class="trend-track">'+(known?'<span style="height:'+Math.max(3,d.kwh/max*100).toFixed(1)+'%"></span>':'—')+'</span><span>'+dDayLabel(d.date,true)+'</span></div>';
+  }).join(''):'<div class="sp-empty">Collecting readings…</div>';
+  $('dcHouseBars').setAttribute('aria-label',days.length?'House energy, last seven UK days: '+days.map(d=>dDayLabel(d.date)+' '+(Number.isFinite(d.kwh)?dKwh(d.kwh):'not known')).join(', '):'House energy for each of the last seven UK days');
+  const vs=week?.todayVsYesterday;
+  dSet('dcHouseVs',Number.isFinite(vs?.deltaKwh)?(vs.deltaKwh>0?'+':vs.deltaKwh<0?'−':'')+dKwh(Math.abs(vs.deltaKwh))+(Number.isFinite(vs.deltaPct)?' ('+(vs.deltaPct>0?'+':vs.deltaPct<0?'−':'')+Math.abs(vs.deltaPct).toFixed(1)+'%)':''):'—');
+  dSet('dcHouseAvg',Number.isFinite(week?.averageKwhPerDay)?dKwh(week.averageKwhPerDay)+'/day ('+week.averageDaysCounted+' days)':'—');
+  const prev=week?.previousWeek;
+  dSet('dcHousePrev',prev?dKwh(prev.totalKwh)+' · '+dKwh(prev.averageKwhPerDay)+'/day ('+prev.daysCounted+' days)':'—');
+  dSet('dcHouseHigh',week?.highestDay?dDayLabel(week.highestDay.date)+' · '+dKwh(week.highestDay.kwh):'—');
+  dSet('dcHouseNote',(Number.isFinite(today?.importedKwh)?'Imported today so far '+dKwh(today.importedKwh)+' · ':'')+'UK days · today still counting'+(days.length&&!prev?' · last week needs more counted days':''));
+}
 function renderDash(){
   const lv=dash.live,hours=dash.hour;
   // Net power. Positive is import from the grid, negative is export.
@@ -2708,7 +2747,11 @@ function renderDash(){
   dSet('dcFrAvg',frPts.length?dN(frPts.reduce((t,p)=>t+p[1],0)/frPts.length,'W'):'—');
   const fz=(dash.home?.devices||[]).find(d=>d.kind==='temp'&&/freezer|fridge/i.test((d.name||'')+' '+(d.place||''))&&Number.isFinite(d.temperature_c)),fzT=fz?fz.temperature_c:NaN;
   dSet('dcFrTemp',fz&&!fz.stale?dN(fzT,'°C',1):'—');
-  dSpark('dcFrSpark',frPts.map(p=>[p[0],p[1]]),{min:0,from:dash.hist.fridge?.start,to:dash.hist.fridge?.end});
+  // Past hour uses the readings themselves, drawn as steps, so fridge on/off edges stay sharp
+  // (Dad, 23 Dec: five-minute averaging made it too rounded). Other periods keep the usual points.
+  const frFine=dashPeriod==='hour'?(dash.hist.fridge?.fine_points||[]).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1])):[];
+  const frGraph=frFine.length>1?frFine:frPts;
+  dSpark('dcFrSpark',frGraph.map(p=>[p[0],p[1]]),{min:0,step:frGraph===frFine,from:dash.hist.fridge?.start,to:dash.hist.fridge?.end});
   // Garden inverter.
   const ga=dPlug('garage-inverter'),gLive=dPlugLive(ga);
   $('dcGaBig').textContent=gLive?dN(ga.power_w,'W'):'— W';
@@ -2717,6 +2760,7 @@ function renderDash(){
   dSet('dcGaToday',dWh(dash.todayWh.garden));
   const gp=gLive?Math.max(0,ga.power_w)/200*100:0;$('dcGaBar').style.width=Math.min(100,gp)+'%';dSet('dcGaPct',gLive?Math.round(gp)+'% of 200 W':'—');
   dSpark('dcGaSpark',(dash.hist['garage-inverter']?.points||[]).map(p=>[p[0],p[1]]),{cls:'is-amber',min:0,from:dash.hist['garage-inverter']?.start,to:dash.hist['garage-inverter']?.end});
+  renderHouse();
   const times=[latest?.ts,ep?.observed_at,...ds.map(d=>d?.ts),fr?.ts].filter(Number.isFinite);
   $('dashNote').textContent=times.length?'Net power and solar update every few seconds. Latest reading '+homeTime(Math.max(...times))+'. Graphs show '+(dashPeriod==='today'?'today':'the '+dashP().label.toLowerCase())+'.':'No live readings';
   for(const dt of document.querySelectorAll('.dash-plabel'))dt.textContent=dashP().label+(dt.dataset.suffix||'');
@@ -2724,13 +2768,13 @@ function renderDash(){
 function d2(v){return Math.max(0,v);}
 async function readDashSlow(signal,version){
   const get=url=>getJSON(url,signal).catch(e=>{if(signal.aborted)throw e;return null;});
-  const [hour,day,sh,ep]=await Promise.all([
+  const [hour,day,sh,ep,week]=await Promise.all([
     get('/api/history?window='+dashP().net),get('/api/history?window=1d'),
     Promise.all(['inverter-1000','garage-inverter','inverter-600','fridge'].map(id=>get('/api/ewelink/history?device='+id+'&window='+dashP().plug))),
-    get('/api/epever/history?window='+dashP().ep)]);
+    get('/api/epever/history?window='+dashP().ep),get('/api/widget/week')]);
   const [gToday,fToday]=await Promise.all([get('/api/ewelink/history?device=garage-inverter&window=today'),get('/api/ewelink/history?device=fridge&window=today')]);
   if(version!==dashVersion||signal.aborted)return;
-  if(hour)dash.hour=hour;if(day)dash.day=day;
+  if(hour)dash.hour=hour;if(day)dash.day=day;if(week)dash.week=week;
   ['inverter-1000','garage-inverter','inverter-600','fridge'].forEach((id,i)=>{if(sh[i])dash.hist[id]=sh[i];});
   if(ep)dash.hist.epever=ep;
   const wh=r=>{if(!r)return undefined;if(r.energy&&Number.isFinite(r.energy.wh))return r.energy.wh;let t=0,any=false;for(const b of r.bins||[])if(b.samples&&Number.isFinite(b.mean_w)){t+=b.mean_w*b.samples*300/3600;any=true;}return any?t:undefined;};
@@ -2791,7 +2835,7 @@ for(const c of dashCards()){
 function dashEditing(on){
   if(dashGrid.classList.contains('editing')===on)return;
   dashGrid.classList.toggle('editing',on);$('dashEdit').setAttribute('aria-pressed',String(on));$('dashSaveBar').hidden=!on;$('dashEdit').hidden=on;$('dashPeriod').hidden=on;
-  for(const c of dashCards())c.tabIndex=on?-1:0;
+  for(const c of dashCards())c.tabIndex=on||!c.dataset.go?-1:0;
   if(!on)try{localStorage.setItem(DASH_ORDER_KEY,JSON.stringify(dashCards().map(c=>c.id)));}catch(_){}
 }
 $('dashEdit').addEventListener('click',()=>dashEditing(true));

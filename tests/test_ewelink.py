@@ -239,4 +239,22 @@ class AdapterTests(unittest.TestCase):
             data=self.a.history('fridge',window);self.assertEqual(data['end']-data['start'],hours*3600000)
         self.assertFalse(self.calls)
 
+    def test_live_history_fine_points_keep_sharp_edges_and_energy_accounting(self):
+        now=int(time.time()*1000);base=now//300000*300000
+        rows=[(base-240000,0),(base-210000,100),(base-180000,100),(base-150000,0)]
+        with self.a.database() as db,db:
+            db.executemany('INSERT INTO samples VALUES(?,?,?)',
+                [('fridge',ts,json.dumps({'online':True,'power_w':power})) for ts,power in rows])
+            db.execute('INSERT INTO samples VALUES(?,?,?)',
+                ('fridge',base-120000,json.dumps({'online':False,'power_w':99})))
+        data=self.a.history('fridge','live')
+        self.assertEqual(data['fine_points'],[[ts,float(power)] for ts,power in rows])
+        self.assertEqual([p[1] for p in data['points']],[50.0])      # five-minute point unchanged
+        present=[b for b in data['bins'] if b['samples']]
+        self.assertEqual([(b['samples'],b['mean_w']) for b in present],[(1,50.0)])
+        self.assertEqual(data['energy'],{'wh':1.7,'method':'estimate'})
+        self.a.history_cache.clear()
+        self.assertNotIn('fine_points',self.a.history('fridge','24h'))
+        self.assertFalse(self.calls)
+
 if __name__=='__main__':unittest.main()
