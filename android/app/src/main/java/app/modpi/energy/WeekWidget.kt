@@ -11,8 +11,11 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 
-/** The "last 7 days" widget. Refreshes on a tap and about every half hour, as the daily totals move slowly. */
-class WeekWidget : AppWidgetProvider() {
+/**
+ * The "last 7 days" widget. Refreshes on a tap and about every half hour, as the daily totals move slowly.
+ * Its two layouts share one fetch and one alarm, both sent to this class.
+ */
+open class WeekWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         schedule(context)
@@ -33,7 +36,7 @@ class WeekWidget : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        alarms(context).cancel(pending(context))
+        if (placed(context).isEmpty()) alarms(context).cancel(pending(context))
     }
 
     companion object {
@@ -55,15 +58,22 @@ class WeekWidget : AppWidgetProvider() {
             )
         }
 
+        /** Every widget on the Home Screen in either layout, with whether it is the wide one. */
+        private fun placed(c: Context): List<Pair<Int, Boolean>> {
+            val manager = AppWidgetManager.getInstance(c)
+            return manager.getAppWidgetIds(ComponentName(c, WeekWidget::class.java)).map { it to false } +
+                manager.getAppWidgetIds(ComponentName(c, WeekWideWidget::class.java)).map { it to true }
+        }
+
         private fun draw(c: Context, note: String?) {
             val manager = AppWidgetManager.getInstance(c)
             val last = Store.lastWeekJson(c)?.let { runCatching { Week.parse(it) }.getOrNull() }
-            for (id in manager.getAppWidgetIds(ComponentName(c, WeekWidget::class.java))) {
+            for ((id, wide) in placed(c)) {
                 // Held upright, a widget is its minimum width by its maximum height.
                 val size = manager.getAppWidgetOptions(id)
                 val w = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 320
                 val h = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 130
-                manager.updateAppWidget(id, WeekRender.views(c, last, note, w, h))
+                manager.updateAppWidget(id, if (wide) WeekRender.wideViews(c, last, note, w, h) else WeekRender.views(c, last, note, w, h))
             }
         }
 
@@ -83,3 +93,6 @@ class WeekWidget : AppWidgetProvider() {
         }
     }
 }
+
+/** The same figures in the full-width layout: the total in the title and each day's total under its date. */
+class WeekWideWidget : WeekWidget()

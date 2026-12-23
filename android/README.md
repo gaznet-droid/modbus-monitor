@@ -9,6 +9,9 @@ included): the total and one bar a day. It reads `/api/widget/week`, worked out 
 address. House energy is grid import less export plus the three inverters. A day with gaps shows a
 dash and is left out of the total, and the widget then says how many days it counted.
 
+A third widget, 7 Days Consumption, shows the same figures in another layout: the total in the title,
+full-width bars, and each day's kWh under its date.
+
 It reads the public, read-only `/api/widget` summary (see `router/widget.py` for the exact
 fields). No libraries, no sign-in, no account.
 

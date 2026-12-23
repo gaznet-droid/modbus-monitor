@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
         column.addView(
             text(
-                "To add it: touch and hold an empty space on the Home Screen, tap Widgets, find ModPi Energy and drag either widget onto the screen: the live figures, or the last 7 days. " +
+                "To add it: touch and hold an empty space on the Home Screen, tap Widgets, find ModPi Energy and drag a widget onto the screen: the live figures, or the last 7 days in either of two layouts. " +
                     "Tap a widget to refresh it. It also refreshes by itself about every 15 to 30 minutes, which is as often as Android allows.",
                 14f, Color.parseColor("#9A9AA2"),
             ).apply { setPadding(0, dp(18), 0, 0) },
