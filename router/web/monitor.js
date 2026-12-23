@@ -1,3 +1,22 @@
+// UK time everywhere (Dad's rule, 23 Dec): the kit is in the UK, so every time shown or
+// typed is Europe/London, whatever timezone the phone or browser is in. Nothing here may
+// use the device's own timezone for a displayed or entered time.
+const UK_TZ='Europe/London';
+const ukFmt=(ts,options)=>new Date(ts).toLocaleString('en-GB',{timeZone:UK_TZ,...options});
+const ukParts=ts=>{const parts=new Intl.DateTimeFormat('en-GB',{timeZone:UK_TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ts));const out={};for(const p of parts)if(p.type!=='literal')out[p.type]=+p.value;if(out.hour===24)out.hour=0;return out;};
+const ukOffsetMs=ts=>{const p=ukParts(ts);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ts/1000)*1000;};
+// A UK wall-clock time to the moment it means, across the clock changes. In the repeated
+// autumn hour the first (BST) occurrence is meant; a skipped spring hour shifts forward
+// past the gap (01:30 becomes 02:30 BST).
+const ukWallToEpoch=(year,month,day,hour,minute,second=0)=>{
+  const wall=Date.UTC(year,month-1,day,hour,minute,second);
+  const offsets=new Set([ukOffsetMs(wall-43200000),ukOffsetMs(wall),ukOffsetMs(wall+43200000)]);
+  const candidates=[...offsets].map(off=>wall-off);
+  const matching=candidates.filter(t=>{const p=ukParts(t);return p.year===year&&p.month===month&&p.day===day&&p.hour===hour&&p.minute===minute&&p.second===second;});
+  return matching.length?Math.min(...matching):Math.max(...candidates);
+};
+const ukInputValue=ts=>{const p=ukParts(ts),pad=n=>String(n).padStart(2,'0');return p.year+'-'+pad(p.month)+'-'+pad(p.day)+'T'+pad(p.hour)+':'+pad(p.minute);};
+const ukParseInput=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(value||'');return m?ukWallToEpoch(+m[1],+m[2],+m[3],+m[4],+m[5],+(m[6]||0)):NaN;};
 const $ = id => document.getElementById(id);
 let activeTab = 'power';
 const views = ['power','voltage','juwai'];
@@ -12,9 +31,9 @@ function makeVoltageChart() {
   voltageChart = new Chart($('voltageChart'),{
     type:'line',data:{datasets:[{label:'Voltage',data:[],parsing:false,borderColor:'#38bdf8',borderWidth:2,pointRadius:2,pointHitRadius:12,spanGaps:false,tension:0}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,
-      scales:{x:{type:'linear',grid:{color:'#1e293b'},ticks:{color:'#94a3b8',maxTicksLimit:5,callback:v=>new Date(v).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}},
+      scales:{x:{type:'linear',grid:{color:'#1e293b'},ticks:{color:'#94a3b8',maxTicksLimit:5,callback:v=>ukFmt(v,{hour:'2-digit',minute:'2-digit'})}},
         y:{grid:{color:'#1e293b'},ticks:{color:'#94a3b8',callback:v=>v.toLocaleString()+' V'},suggestedMin:230,suggestedMax:240}},
-      plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleTimeString(),label:ctx=>ctx.parsed.y.toFixed(2)+' V'}}}}
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{hour:'2-digit',minute:'2-digit',second:'2-digit'}),label:ctx=>ctx.parsed.y.toFixed(2)+' V'}}}}
   });
 }
 async function readVoltage(version) {
@@ -35,7 +54,7 @@ async function readVoltage(version) {
     voltageChart.options.scales.x.min=end-900000;voltageChart.options.scales.x.max=end;
     voltageChart.update('none');
     $('voltageValue').innerText=data.volts.toFixed(2)+' V';$('voltageValue').style.opacity='1';
-    $('voltageStatus').innerText='Updated '+new Date(data.ts).toLocaleTimeString();
+    $('voltageStatus').innerText='Updated '+ukFmt(data.ts,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   } catch(e) {
     if(version===voltageVersion && e.name!=='AbortError'){
       $('voltageStatus').innerText='Voltage unavailable · retrying while this tab is open';
@@ -84,7 +103,7 @@ const juwaiFields={power_w:{label:'Power',unit:'W',column:4},voltage_v:{label:'V
 function stopJuwai(){juwaiVersion++;clearTimeout(juwaiTimer);juwaiTimer=null;juwaiController?.abort();juwaiController=null;}
 function makeJuwaiChart(){
   if(juwaiChart)return;
-  juwaiChart=new Chart($('juwaiChart'),{type:'line',data:{datasets:['Shed','Garage'].map((name,i)=>({label:name,data:[],parsing:false,borderColor:['#38bdf8','#34d399'][i],backgroundColor:['#38bdf8','#34d399'][i],pointRadius:3,pointHitRadius:10,borderWidth:2,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:v=>new Date(v).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})},grid:{color:'#1e293b'}},y:{ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()+' '+juwaiFields[$('juwaiMetric').value].unit}}}}});
+  juwaiChart=new Chart($('juwaiChart'),{type:'line',data:{datasets:['Shed','Garage'].map((name,i)=>({label:name,data:[],parsing:false,borderColor:['#38bdf8','#34d399'][i],backgroundColor:['#38bdf8','#34d399'][i],pointRadius:3,pointHitRadius:10,borderWidth:2,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:v=>ukFmt(v,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})},grid:{color:'#1e293b'}},y:{ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()+' '+juwaiFields[$('juwaiMetric').value].unit}}}}});
 }
 function drawJuwai(){
   if(!juwaiChart)return;
@@ -111,7 +130,7 @@ function renderJuwai(data){
     $(id+'Voltage').textContent=number(device.values.voltage_v,'V',2);
     $(id+'Current').textContent=number(device.values.current_a,'A',3);
     $(id+'Card').dataset.stale=String(device.stale);
-    $(id+'Age').textContent=device.observed_at?(device.stale?'Stale sample · ':'Stored ')+new Date(device.observed_at).toLocaleString():'No stored reading';
+    $(id+'Age').textContent=device.observed_at?(device.stale?'Stale sample · ':'Stored ')+ukFmt(device.observed_at,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'No stored reading';
   }
   $('juwaiStatus').textContent=data.collection_mode==='automatic'?'Showing stored readings. Automatic collection is configured; check each sample’s update time.':'Verified samples · automatic collection is not enabled.';
 }
@@ -147,10 +166,10 @@ let selected = '15m';
 let customBounds = null;
 try { customBounds = JSON.parse(localStorage.getItem('modbus-custom') || 'null'); } catch (_) {}
 if (!(selected in ranges) && !(selected === 'custom' && customBounds && customBounds.start < customBounds.end && customBounds.end <= Date.now() && customBounds.end - customBounds.start <= 365*86400000)) selected = '15m';
-const localInput = timestamp => {const d = new Date(timestamp);return new Date(timestamp-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-$('dateFrom').value = localInput(customBounds?.start || Date.now()-86400000);
-$('dateTo').value = localInput(customBounds?.end || Date.now());
-$('dateFrom').max = $('dateTo').max = localInput(Date.now());
+const ukInput = ukInputValue;
+$('dateFrom').value = ukInput(customBounds?.start || Date.now()-86400000);
+$('dateTo').value = ukInput(customBounds?.end || Date.now());
+$('dateFrom').max = $('dateTo').max = ukInput(Date.now());
 $('timeWindow').value = selected;
 $('customRange').hidden = selected !== 'custom';
 let points = [], step = 3000, cursor = 0, lastHistory = 0, generation = 0;
@@ -164,9 +183,9 @@ const chart = new Chart($('lineChart'), {
     segment:{borderColor:ctx => ctx.p1.parsed.y < 0 ? '#34d399' : '#38bdf8'}}]},
   options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,
     scales:{x:{type:'linear',grid:{color:'#1e293b'},ticks:{color:'#94a3b8',maxTicksLimit:6,
-      callback:value => new Date(value).toLocaleString(undefined,spanSeconds()<=14400 ? {hour:'2-digit',minute:'2-digit'} : spanSeconds()<=90000 ? {weekday:'short',hour:'2-digit',minute:'2-digit',...(selected==='1d'?{timeZone:'Europe/London'}:{})} : {day:'numeric',month:'short'})}},
+      callback:value => ukFmt(value,spanSeconds()<=14400 ? {hour:'2-digit',minute:'2-digit'} : spanSeconds()<=90000 ? {weekday:'short',hour:'2-digit',minute:'2-digit'} : {day:'numeric',month:'short'})}},
     y:{grid:{color:c=>c.tick.value===0?'#f59e0b':'#1e293b',lineWidth:c=>c.tick.value===0?2:1},ticks:{color:'#94a3b8',callback:v=>v.toLocaleString()+' W'}}},
-    plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(),
+    plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),
       label:ctx=>{const p=ctx.raw;return [`${p.y<0?'Exporting':'Importing'}: ${Math.abs(p.y).toLocaleString()} W`, ...(p.low!==p.high?[`Range: ${p.low.toLocaleString()} to ${p.high.toLocaleString()} W`]:[])];}}}}}
 });
 const donut = new Chart($('donutChart'),{type:'doughnut',data:{labels:['Imported','Exported'],datasets:[{data:[0,0],backgroundColor:['#38bdf8','#34d399'],borderColor:'#141c2e',borderWidth:3}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:'70%',plugins:{legend:{display:false}}}});
@@ -174,7 +193,7 @@ function energy(value) {return value>=1000?(value/1000).toLocaleString(undefined
 function updateLive(data) {
   const meter=data.meter;
   $('meterKwh').innerText=meter ? meter.kwh.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false})+' kWh' : '— kWh';
-  $('meterUpdated').innerText=meter ? (meter.stale?'Reading unavailable · last update ':'Updated ')+new Date(meter.ts).toLocaleTimeString() : 'Waiting for meter reading';
+  $('meterUpdated').innerText=meter ? (meter.stale?'Reading unavailable · last update ':'Updated ')+ukFmt(meter.ts,{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : 'Waiting for meter reading';
   $('meterKwh').style.opacity=meter?.stale?'.55':'1';
   const latest=data.latest;
   if(!latest){$('lastReading').innerText='Waiting for meter';return;}
@@ -182,14 +201,14 @@ function updateLive(data) {
   $('currentVal').innerText=(val>0?'+':'')+val.toLocaleString(undefined,{maximumFractionDigits:2})+' W';
   $('currentVal').style.color=val<0?'#34d399':'#38bdf8';
   $('currentVal').style.opacity=data.stale?'.55':'1';
-  $('lastReading').innerText=(data.stale?'Reading unavailable · last update ':'Last reading ')+new Date(latest.ts).toLocaleTimeString();
+  $('lastReading').innerText=(data.stale?'Reading unavailable · last update ':'Last reading ')+ukFmt(latest.ts,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   cursor=latest.ts;
 }
 function updateEnergy(summary) {
   $('totalImportVal').innerText=energy(summary.import_wh);
   $('totalExportVal').innerText=energy(summary.export_wh);
   donut.data.datasets[0].data=[summary.import_wh,summary.export_wh];donut.update('none');
-  const fmt = timestamp => new Date(timestamp).toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',...(selected==='1d'?{timeZone:'Europe/London'}:{})});
+  const fmt = timestamp => ukFmt(timestamp,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
   $('selectedPeriod').innerText=fmt(displayStart)+' – '+fmt(displayEnd);
   $('energyNote').innerText=summary.coverage_s>0 ? 'Energy recorded during the selected period.' : 'No recorded energy intervals in this period.';
   if(selected==='1d') $('energyNote').innerText+=' Today, midnight to midnight (UK time). Totals build through the day and reset at midnight.';
@@ -220,14 +239,14 @@ async function loadHistory(){
 $('timeWindow').addEventListener('change',async()=>{
   const choice=$('timeWindow').value;
   $('customRange').hidden=choice!=='custom';$('rangeError').innerText='';
-  $('dateFrom').max=$('dateTo').max=localInput(Date.now());
+  $('dateFrom').max=$('dateTo').max=ukInput(Date.now());
   if(choice==='custom') return;
   selected=choice;localStorage.setItem('modbus-window',selected);
   try{await loadHistory();}catch(e){if(e.name!=='AbortError')$('lastReading').innerText='Connection lost';}
 });
 $('customRange').addEventListener('submit',async event=>{
   event.preventDefault();
-  const start=new Date($('dateFrom').value).getTime(),end=new Date($('dateTo').value).getTime();
+  const start=ukParseInput($('dateFrom').value),end=ukParseInput($('dateTo').value);
   let error='';
   if(!Number.isFinite(start)||!Number.isFinite(end)) error='Choose a From and To date and time.';
   else if(start>=end) error='To must be later than From.';

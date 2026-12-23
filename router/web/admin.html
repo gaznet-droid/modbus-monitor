@@ -60,7 +60,8 @@
 </main>
 <script>
 const $=id=>document.getElementById(id);let state=null;
-const when=ms=>ms?new Date(ms).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'never';
+// UK time everywhere (Dad's rule): never the phone's timezone.
+const when=ms=>ms?new Date(ms).toLocaleString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'never';
 const nameOf=key=>state.users.find(u=>u.key===key)?.name||key;
 function say(el,text,ok){el.textContent=text;el.className='status'+(ok?' ok':'');}
 function row(title,detail,tag,button){

@@ -13,6 +13,25 @@
       <meta name="apple-mobile-web-app-title" content="Power">
       <script src="/chart.umd.min.js"></script>
       <script>
+      // UK time everywhere (Dad's rule, 23 Dec): the kit is in the UK, so every time shown or
+      // typed is Europe/London, whatever timezone the phone or browser is in. Nothing here may
+      // use the device's own timezone for a displayed or entered time.
+      const UK_TZ='Europe/London';
+      const ukFmt=(ts,options)=>new Date(ts).toLocaleString('en-GB',{timeZone:UK_TZ,...options});
+      const ukParts=ts=>{const parts=new Intl.DateTimeFormat('en-GB',{timeZone:UK_TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ts));const out={};for(const p of parts)if(p.type!=='literal')out[p.type]=+p.value;if(out.hour===24)out.hour=0;return out;};
+      const ukOffsetMs=ts=>{const p=ukParts(ts);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(ts/1000)*1000;};
+      // A UK wall-clock time to the moment it means, across the clock changes. In the repeated
+      // autumn hour the first (BST) occurrence is meant; a skipped spring hour shifts forward
+      // past the gap (01:30 becomes 02:30 BST).
+      const ukWallToEpoch=(year,month,day,hour,minute,second=0)=>{
+        const wall=Date.UTC(year,month-1,day,hour,minute,second);
+        const offsets=new Set([ukOffsetMs(wall-43200000),ukOffsetMs(wall),ukOffsetMs(wall+43200000)]);
+        const candidates=[...offsets].map(off=>wall-off);
+        const matching=candidates.filter(t=>{const p=ukParts(t);return p.year===year&&p.month===month&&p.day===day&&p.hour===hour&&p.minute===minute&&p.second===second;});
+        return matching.length?Math.min(...matching):Math.max(...candidates);
+      };
+      const ukInputValue=ts=>{const p=ukParts(ts),pad=n=>String(n).padStart(2,'0');return p.year+'-'+pad(p.month)+'-'+pad(p.day)+'T'+pad(p.hour)+':'+pad(p.minute);};
+      const ukParseInput=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(value||'');return m?ukWallToEpoch(+m[1],+m[2],+m[3],+m[4],+m[5],+(m[6]||0)):NaN;};
       // One look for every line graph (Dad, 25 Nov): thin lines, no dots, units printed above the axes instead of
       // sideways titles, short time labels, and a guide line where you touch. Applied once here so each graph needn't repeat it.
       (()=>{
@@ -26,9 +45,9 @@
         const lonely=ctx=>{const d=ctx.dataset.data,i=ctx.dataIndex;return real(d[i])&&!real(d[i-1])&&!real(d[i+1])?2.5:0;};
         // Time labels: hours and minutes on a day or less (with the date at midnight), the date on anything longer.
         window.modTimeTick=function(value){
-          const d=new Date(value),span=(this.max-this.min)||0;
-          if(span>36*3600000)return d.toLocaleDateString(undefined,{day:'numeric',month:'short'});
-          return d.getHours()===0&&d.getMinutes()===0&&span>6*3600000?d.toLocaleDateString(undefined,{day:'numeric',month:'short'}):d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+          const span=(this.max-this.min)||0,p=ukParts(value);
+          if(span>36*3600000)return ukFmt(value,{day:'numeric',month:'short'});
+          return p.hour===0&&p.minute===0&&span>6*3600000?ukFmt(value,{day:'numeric',month:'short'}):ukFmt(value,{hour:'2-digit',minute:'2-digit'});
         };
         const tidy=chart=>{
           const config=chart.config,o=config.options;
@@ -45,8 +64,8 @@
             const {min,max}=axis;if(!(max>min))return;
             const want=Math.max(2,Math.floor(axis.width/80)),H=3600000,steps=[H,2*H,3*H,4*H,6*H,12*H,24*H,48*H,7*24*H,14*24*H];
             const step=steps.find(s=>(max-min)/s<=want)||steps[steps.length-1],ticks=[];
-            const local=t=>t-new Date(t).getTimezoneOffset()*60000;
-            for(let t=Math.ceil(local(min)/step)*step;t<=local(max);t+=step){const v=t+new Date(t).getTimezoneOffset()*60000;if(v>=min&&v<=max)ticks.push({value:v});}
+            const ukWall=t=>t+ukOffsetMs(t);
+            for(let t=Math.ceil(ukWall(min)/step)*step;t<=ukWall(max);t+=step){const v=t-ukOffsetMs(t);if(v>=min&&v<=max&&v!==(ticks[ticks.length-1]||{}).value)ticks.push({value:v});}
             if(ticks.length)axis.ticks=ticks;
           };
           const units=[];
@@ -1008,11 +1027,11 @@
           </div>
 
           <form id="customRange" class="custom-range" hidden novalidate>
-            <label for="dateFrom">From<input id="dateFrom" type="datetime-local" required></label>
-            <label for="dateTo">To<input id="dateTo" type="datetime-local" required></label>
+            <label for="dateFrom">From (UK time)<input id="dateFrom" type="datetime-local" required></label>
+            <label for="dateTo">To (UK time)<input id="dateTo" type="datetime-local" required></label>
             <button id="applyRange" type="submit">Apply period</button>
             <p id="rangeError" role="alert"></p>
-            <p class="period-note" style="grid-column:1 / -1">Your local time. Choose up to 365 days.</p>
+            <p class="period-note" style="grid-column:1 / -1">UK time (Europe/London), wherever you are. Choose up to 365 days.</p>
           </form>
           <div class="chart-wrapper">
             <canvas id="lineChart" role="img" aria-label="Net power over the selected time period"></canvas>
@@ -1532,7 +1551,7 @@ function renderOutput(o){
 // Graph of the total on the plugs' time buckets: a bucket counts only when all three plugs and the Epever have a reading in it; anything else is left as a gap.
 function drawOutput(o){
   if($(o.out+'Detail')?.hidden)return;
-  if(!o.chart)o.chart=new Chart($(o.out+'Chart'),{type:'line',data:{datasets:[['Total to house','#fbbf24',3],['Battery charging (Epever)','#38bdf8',1.5]].map(([label,colour,width])=>({label,data:[],parsing:false,borderColor:colour,backgroundColor:colour,pointRadius:width>2?2:0,pointHitRadius:10,borderWidth:width,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:modTimeTick},grid:{color:'#1e293b'}},y:{title:{display:true,text:'Power (W)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString(undefined,{maximumFractionDigits:1})+' W'}}}}});
+  if(!o.chart)o.chart=new Chart($(o.out+'Chart'),{type:'line',data:{datasets:[['Total to house','#fbbf24',3],['Battery charging (Epever)','#38bdf8',1.5]].map(([label,colour,width])=>({label,data:[],parsing:false,borderColor:colour,backgroundColor:colour,pointRadius:width>2?2:0,pointHitRadius:10,borderWidth:width,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:modTimeTick},grid:{color:'#1e293b'}},y:{title:{display:true,text:'Power (W)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString(undefined,{maximumFractionDigits:1})+' W'}}}}});
   const chart=o.chart,period=o.period(),ready=o.key===period&&o.epKey===period&&!!o.epHistory,first=o.history[OUTPUT_IDS[0]],bucket=first?.bucket_ms||300000,lines=[[],[]];
   if(ready&&first){
     const plugs=OUTPUT_IDS.map(id=>new Map((o.history[id]?.points||[]).filter(r=>Number.isFinite(r[1])).map(r=>[r[0],r[1]]))),sums=new Map();
@@ -1644,7 +1663,7 @@ function drawEpever(o){
   const energy=o.epHistory?.energy,history=o.epHistory;
   $(o.ep+'Energy').textContent=kwhToWh(energy?.generated_kwh);
   if($(o.ep+'Detail')?.hidden)return;
-  if(!o.epChart)o.epChart=new Chart($(o.ep+'Chart'),{type:'line',data:{datasets:[['Panel power','#fbbf24','y'],['Battery voltage','#38bdf8','y1']].map(([label,colour,axis])=>({label,data:[],parsing:false,yAxisID:axis,borderColor:colour,backgroundColor:colour,pointRadius:2,pointHitRadius:10,borderWidth:2,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:modTimeTick},grid:{color:'#1e293b'}},y:{min:0,title:{display:true,text:'Power (W)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}},y1:{position:'right',title:{display:true,text:'Battery (V)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{drawOnChartArea:false}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()}}}}});
+  if(!o.epChart)o.epChart=new Chart($(o.ep+'Chart'),{type:'line',data:{datasets:[['Panel power','#fbbf24','y'],['Battery voltage','#38bdf8','y1']].map(([label,colour,axis])=>({label,data:[],parsing:false,yAxisID:axis,borderColor:colour,backgroundColor:colour,pointRadius:2,pointHitRadius:10,borderWidth:2,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:modTimeTick},grid:{color:'#1e293b'}},y:{min:0,title:{display:true,text:'Power (W)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}},y1:{position:'right',title:{display:true,text:'Battery (V)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{drawOnChartArea:false}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()}}}}});
   for(const [i,column] of [1,2].entries()){
     const points=[];
     for(const row of history?.points||[]){
@@ -1767,7 +1786,7 @@ function genChart(e,active,ids=['shed','garage','p275']){
   }};
   v.make=()=>{
     if(v.chart)return;
-    v.chart=new Chart(el('chart'),{type:'line',data:{datasets:[...v.ids.map(id=>GEN_METERS[id]),...(both()?[['Total','#fbbf24']]:[])].map(([name,colour])=>({label:name,data:[],parsing:false,borderColor:colour,backgroundColor:colour,pointRadius:3,pointHitRadius:10,borderWidth:2,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:modTimeTick},grid:{color:'#1e293b'}},y:{ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()+' '+juwaiFields[el('metric').value].unit}}}}});
+    v.chart=new Chart(el('chart'),{type:'line',data:{datasets:[...v.ids.map(id=>GEN_METERS[id]),...(both()?[['Total','#fbbf24']]:[])].map(([name,colour])=>({label:name,data:[],parsing:false,borderColor:colour,backgroundColor:colour,pointRadius:3,pointHitRadius:10,borderWidth:2,spanGaps:false,tension:0}))},options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,scales:{x:{type:'linear',ticks:{color:'#94a3b8',maxTicksLimit:5,callback:modTimeTick},grid:{color:'#1e293b'}},y:{ticks:{color:'#94a3b8'},grid:{color:'#1e293b'}}},plugins:{legend:{labels:{color:'#94a3b8'}},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),label:c=>c.dataset.label+': '+c.parsed.y.toLocaleString()+' '+juwaiFields[el('metric').value].unit}}}}});
   };
   v.draw=()=>{
     v.make();
@@ -1902,10 +1921,10 @@ let selected = '15m';
 let customBounds = null;
 try { customBounds = JSON.parse(localStorage.getItem('modbus-custom') || 'null'); } catch (_) {}
 if (!(selected in ranges) && !(selected === 'custom' && customBounds && customBounds.start < customBounds.end && customBounds.end <= Date.now() && customBounds.end - customBounds.start <= 365*86400000)) selected = '15m';
-const localInput = timestamp => {const d = new Date(timestamp);return new Date(timestamp-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-$('dateFrom').value = localInput(customBounds?.start || Date.now()-86400000);
-$('dateTo').value = localInput(customBounds?.end || Date.now());
-$('dateFrom').max = $('dateTo').max = localInput(Date.now());
+const ukInput = ukInputValue;
+$('dateFrom').value = ukInput(customBounds?.start || Date.now()-86400000);
+$('dateTo').value = ukInput(customBounds?.end || Date.now());
+$('dateFrom').max = $('dateTo').max = ukInput(Date.now());
 $('timeWindow').value = selected;
 $('customRange').hidden = selected !== 'custom';
 let points = [], step = 3000, cursor = 0, lastHistory = 0, generation = 0;
@@ -1919,9 +1938,9 @@ const chart = new Chart($('lineChart'), {
     segment:{borderColor:ctx => ctx.p1.parsed.y < 0 ? '#34d399' : '#38bdf8'}}]},
   options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,
     scales:{x:{type:'linear',grid:{color:'#1e293b'},ticks:{color:'#94a3b8',maxTicksLimit:6,
-      callback:value => new Date(value).toLocaleString(undefined,spanSeconds()<=14400 ? {hour:'2-digit',minute:'2-digit'} : spanSeconds()<=90000 ? {weekday:'short',hour:'2-digit',minute:'2-digit',...(selected==='1d'?{timeZone:'Europe/London'}:{})} : {day:'numeric',month:'short'})}},
+      callback:value => ukFmt(value,spanSeconds()<=14400 ? {hour:'2-digit',minute:'2-digit'} : spanSeconds()<=90000 ? {weekday:'short',hour:'2-digit',minute:'2-digit'} : {day:'numeric',month:'short'})}},
     y:{grid:{color:c=>c.tick.value===0?'#f59e0b':'#1e293b',lineWidth:c=>c.tick.value===0?2:1},ticks:{color:'#94a3b8',callback:v=>v.toLocaleString()+' W'}}},
-    plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(),
+    plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}),
       label:ctx=>{const p=ctx.raw;return [`${p.y<0?'Exporting':'Importing'}: ${Math.abs(p.y).toLocaleString()} W`, ...(p.low!==p.high?[`Range: ${p.low.toLocaleString()} to ${p.high.toLocaleString()} W`]:[])];}}}}}
 });
 function energy(value) {return value>=1000?(value/1000).toLocaleString(undefined,{maximumFractionDigits:2})+' kWh':value.toLocaleString(undefined,{maximumFractionDigits:2})+' Wh';}
@@ -2036,7 +2055,7 @@ function flowCompute(d,p){
 }
 function flowKwh(wh){return (wh/1000).toLocaleString(undefined,{minimumFractionDigits:wh<10000?2:1,maximumFractionDigits:wh<10000?2:1})+' kWh';}
 function renderFlow(p){
-  const label=selected==='custom'&&customBounds?new Date(customBounds.start).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' to '+new Date(customBounds.end).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):$('timeWindow').selectedOptions[0]?.textContent||'';
+  const label=selected==='custom'&&customBounds?ukFmt(customBounds.start,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' to '+ukFmt(customBounds.end,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):$('timeWindow').selectedOptions[0]?.textContent||'';
   $('flowPeriod').textContent=p.note?'Past 30 days':label;
   const r=p.error||!flowData||flowKey!==p.window?null:flowCompute(flowData,p);flowResult=r;
   const total=r?Object.values(r.flows).reduce((a,b)=>a+b,0):0;
@@ -2151,14 +2170,14 @@ async function loadHistory(){
 $('timeWindow').addEventListener('change',async()=>{
   const choice=$('timeWindow').value;
   $('customRange').hidden=choice!=='custom';$('rangeError').innerText='';
-  $('dateFrom').max=$('dateTo').max=localInput(Date.now());
+  $('dateFrom').max=$('dateTo').max=ukInput(Date.now());
   if(choice==='custom') return;
   selected=choice;localStorage.setItem('modbus-window',selected);
   try{await loadHistory();}catch(e){if(e.name!=='AbortError')connectionLost();}
 });
 $('customRange').addEventListener('submit',async event=>{
   event.preventDefault();
-  const start=new Date($('dateFrom').value).getTime(),end=new Date($('dateTo').value).getTime();
+  const start=ukParseInput($('dateFrom').value),end=ukParseInput($('dateTo').value);
   let error='';
   if(!Number.isFinite(start)||!Number.isFinite(end)) error='Choose a From and To date and time.';
   else if(start>=end) error='To must be later than From.';
@@ -2234,7 +2253,7 @@ function homeLineColour(c){const t=Math.max(0,Math.min(1,(c-12)/13));return `hsl
 const homeCompact=new Set(['room:front-porch','room:lower-porch','room:shower-room']);
 let homeTimer=null,homeController=null,homeVersion=0;
 function svgEl(tag,attrs,text){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);if(text!==undefined)el.textContent=text;return el;}
-function homeTime(ts){return new Date(ts).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});}
+function homeTime(ts){return ukFmt(ts,{hour:'2-digit',minute:'2-digit'});}
 function homeState(d){return d.ts==null||d.stale||d.online===false?'stale':d.kind==='door'?d.door:d.kind==='switch'?d.switch:'ok';}
 function homeValue(d){
   if(d.ts==null)return '—';
@@ -2417,15 +2436,15 @@ function drawHomeGraph(data){
   if(homeGraphChart){
     homeGraphChart.data.datasets[0].data=points;homeGraphChart.options.scales.x.min=data.start;homeGraphChart.options.scales.x.max=data.end;homeGraphChart.update('none');return;
   }
-  const hhmm=v=>new Date(v).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+  const hhmm=v=>ukFmt(v,{hour:'2-digit',minute:'2-digit'});
   homeGraphChart=new Chart($('homeGraphChart'),{type:'line',
     data:{datasets:[{label:'Temperature',data:points,parsing:false,borderColor:'#38bdf8',backgroundColor:'#38bdf8',segment:{borderColor:ctx=>homeLineColour((ctx.p0.parsed.y+ctx.p1.parsed.y)/2)},pointHoverBackgroundColor:ctx=>Number.isFinite(ctx.raw?.y)?homeLineColour(ctx.raw.y):'#38bdf8',pointHoverBorderColor:'#f8fafc',borderCapStyle:'round',borderJoinStyle:'round',borderWidth:2,pointRadius:0,pointHitRadius:10,spanGaps:false,tension:0}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,normalized:true,interaction:{mode:'nearest',axis:'x',intersect:false},
       scales:{x:{type:'linear',min:data.start,max:data.end,grid:{color:'#222f49'},ticks:{color:'#94a3b8',maxRotation:0,autoSkip:false,callback:hhmm},
           // On-the-hour ticks: every 6 hours on a narrow graph, every 3 hours on a wide one.
-          afterBuildTicks:axis=>{const every=axis.chart.width<520?6:3,ticks=[];for(let t=Math.ceil(homeGraphBounds.start/3600000)*3600000;t<=homeGraphBounds.end;t+=3600000)if(new Date(t).getHours()%every===0)ticks.push({value:t});axis.ticks=ticks;}},
+          afterBuildTicks:axis=>{const every=axis.chart.width<520?6:3,ticks=[];for(let t=Math.ceil(homeGraphBounds.start/3600000)*3600000;t<=homeGraphBounds.end;t+=3600000)if(ukParts(t).hour%every===0)ticks.push({value:t});axis.ticks=ticks;}},
         y:{grid:{color:'#222f49'},ticks:{color:'#94a3b8',callback:v=>v.toLocaleString(undefined,{maximumFractionDigits:1})+'°C'}}},
-      plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>new Date(items[0].parsed.x).toLocaleString(undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'}),
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>ukFmt(items[0].parsed.x,{weekday:'short',hour:'2-digit',minute:'2-digit'}),
         label:item=>[item.parsed.y.toFixed(1)+'°C',...(Number.isFinite(item.raw.h)?[Math.round(item.raw.h)+'% humidity']:[])]}}}}});
 }
 $('homeGraphClose').addEventListener('click',()=>{const from=homeGraphSlug;closeHomeGraph();document.querySelector(`[data-home-temp="${from}"]`)?.focus({preventScroll:true});});

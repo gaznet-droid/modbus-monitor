@@ -165,7 +165,7 @@ async function load(){
     $('summary').replaceChildren(...chips.map(([t,n])=>el('span',{className:'chip'},el('strong',null,String(n)),' '+t)));
     $('groups').replaceChildren(...groups.map(g=>table(g[0],g[1],g[2],now)));
     $('groups').style.cssText='display:flex;flex-direction:column;gap:1rem';
-    $('checked').textContent='Checked '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    $('checked').textContent='Checked '+new Date().toLocaleTimeString('en-GB', {timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' UK time';
     $('status').textContent=all.length?'':'No devices answered. Check the connection.';
   }catch(e){if(e.message!=='signed out')$('status').textContent='Could not load. Check the connection.';}
   busy=false;
