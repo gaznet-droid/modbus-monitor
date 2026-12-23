@@ -11,8 +11,9 @@ object Store {
 
     fun url(c: Context): String = prefs(c).getString("url", "") ?: ""
     fun setUrl(c: Context, value: String) = prefs(c).edit().putString("url", value).apply()
+    fun lastWeekJson(c: Context): String? = prefs(c).getString("lastWeek", null)
     fun lastJson(c: Context): String? = prefs(c).getString("last", null)
-    private fun setLast(c: Context, value: String) = prefs(c).edit().putString("last", value).apply()
+    private fun keep(c: Context, key: String, value: String) = prefs(c).edit().putString(key, value).apply()
 
     /** Turns what was typed into the full https address, or null if it cannot be one. */
     fun normalise(input: String): String? {
@@ -28,27 +29,33 @@ object Store {
         }
     }
 
-    sealed class Result {
-        data class Ok(val reading: Reading) : Result()
-        data class Failed(val why: String) : Result()
+    /** The 7 day address sits under the one that was pasted, so nothing new has to be typed in. */
+    fun weekAddress(address: String) = address.substringBefore('?').substringBefore('#').trimEnd('/') + "/week"
+
+    sealed class Result<out T> {
+        data class Ok<T>(val reading: T) : Result<T>()
+        data class Failed(val why: String) : Result<Nothing>()
     }
 
-    /** Fetches on the calling thread, so never call it from the main thread. */
-    fun fetch(c: Context): Result {
+    fun fetch(c: Context): Result<Reading> = get(c, "last", { it }) { Reading.parse(it) }
+    fun fetchWeek(c: Context): Result<Week> = get(c, "lastWeek", ::weekAddress) { Week.parse(it) }
+
+    /** Fetches on the calling thread, so never call it from the main thread. Keeps the reply only if it parses. */
+    private fun <T> get(c: Context, key: String, path: (String) -> String, parse: (String) -> T): Result<T> {
         val address = normalise(url(c)) ?: return Result.Failed("No address set")
         return try {
-            val conn = URL(address).openConnection() as HttpURLConnection
+            val conn = URL(path(address)).openConnection() as HttpURLConnection
             conn.connectTimeout = 10000
             conn.readTimeout = 10000
             conn.requestMethod = "GET"
-            conn.setRequestProperty("User-Agent", "ModPiWidget/1.0")
+            conn.setRequestProperty("User-Agent", "ModPiWidget/1.1")
             conn.setRequestProperty("Accept", "application/json")
             try {
                 val code = conn.responseCode
                 if (code != 200) return Result.Failed(if (code == 503) "No readings yet" else "Server said $code")
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val reading = Reading.parse(body)
-                setLast(c, body)
+                val reading = parse(body)
+                keep(c, key, body)
                 Result.Ok(reading)
             } finally {
                 conn.disconnect()

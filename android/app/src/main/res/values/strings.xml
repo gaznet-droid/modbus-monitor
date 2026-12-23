@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">ModPi Energy</string>
     <string name="widget_description">Solar, import, house and battery from ModPi.</string>
+    <string name="week_name">Home Energy Consumption</string>
+    <string name="week_description">Energy the house used on each of the last 7 days.</string>
 </resources>

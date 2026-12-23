@@ -168,3 +168,5 @@ UI tweaks and new integrations while the Pi keeps running at Gareth's. Prefer pa
 - Android widget for Dad (20 Dec): built and tested in an emulator, in android/ (README there). A small native app plus a 4x2 Home Screen widget with the same layout as the iPhone one; reads /api/widget; the address is typed into the app and never stored in the repo. Next: Gareth sideloads android/dist/ModPi-Energy.apk on Dad's phone and pastes the address; check it on the real phone.
 
 - Android widget download page (20 Dec): menu item Android widget opens /android with a download button, plain steps and the note that it updates every 15 minutes and a tap refreshes it. Both the page and /downloads/ModPi-Energy.apk need sign-in. Next: Dad installs it from that page; check on the real phone.
+
+- Second Android widget, Home Energy Consumption (23 Dec, Dad's request): last 7 days of house energy with daily bars, in the same app as version 1.1, reading the new public /api/widget/week. On a branch, not live. Next: Gareth to merge; Dad installs it over the old one and checks the daily figures look right.

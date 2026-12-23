@@ -87,3 +87,28 @@ def build(now, live, plugs, epever, inverter_wh, import_wh, export_wh):
                      "imported": _round(import_wh / 1000, 2) if import_wh is not None else None,
                      "exported": _round(export_wh / 1000, 2) if export_wh is not None else None},
     }
+
+
+def day_ok(elapsed_s, covered_s):
+    """A day counts only if the house meter was read for nearly all of it: at most a tenth, or ten
+    minutes early in the day, may be missing. Otherwise its total would read low."""
+    return covered_s > 0 and elapsed_s - covered_s <= max(elapsed_s * 0.1, 600)
+
+
+def house_wh(meter, elapsed_s, inverter_wh):
+    """Energy the house used: grid import less export, plus the three inverters. None if any part is unknown.
+    meter: Store.energy(); inverter_wh: one Wh figure or None per inverter."""
+    if meter is None or not day_ok(elapsed_s, meter["coverage_s"]) or any(wh is None for wh in inverter_wh):
+        return None
+    return max(0.0, meter["import_wh"] - meter["export_wh"] + sum(inverter_wh))
+
+
+def build_week(now, days):
+    """GET /api/widget/week, public like /api/widget. days: [(date "YYYY-MM-DD", house Wh or None)], oldest
+    first, today last and still counting. A day with gaps is null and is left out of totalKwh, and
+    daysCounted says how many days the total holds. None when no day is known."""
+    known = [wh for _, wh in days if wh is not None]
+    if not known:
+        return None
+    return {"ts": int(now), "totalKwh": round(sum(known) / 1000, 2), "daysCounted": len(known),
+            "days": [{"date": date, "kwh": _round(None if wh is None else wh / 1000, 2)} for date, wh in days]}

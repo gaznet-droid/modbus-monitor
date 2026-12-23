@@ -473,6 +473,20 @@ class Ewelink:
             self.history_cache[slug]=(window,time.monotonic()+60,result)
             return result
 
+    def day_energy(self, slug, start, end):
+        """Energy (Wh) between two times, worked out as history() does for a day; None with no readings.
+        Not cached here: the caller keeps finished days."""
+        if slug not in dict(DEVICES) or not 0<=start<end: raise ValueError('Invalid energy query')
+        query='SELECT ts,payload FROM samples WHERE device=? AND ts<? AND ts>=? ORDER BY ts'
+        def day_kwh(payload):return number(json.loads(payload).get('day_kwh'))
+        readings=[]
+        with self.read_lock, self.database(readonly=True) as db:
+            before=db.execute(query+' DESC LIMIT 1',(slug,start,start-3600000)).fetchone()
+            for ts,payload in db.execute(query,(slug,end,start)):
+                value=json.loads(payload)
+                readings.append((ts,number(value.get('power_w')) if value.get('online') else None,number(value.get('day_kwh'))))
+        return period_energy(readings,start,end,True,day_kwh(before[1]) if before else None)['wh']
+
     def poll(self):
         delay = 0
         while not self.stop.wait(delay):

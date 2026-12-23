@@ -216,6 +216,18 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(any(b['mean_w']==0 for b in result['bins']))
         self.assertTrue(any(b['mean_w'] is None for b in result['bins']))
         self.assertFalse(self.calls)
+    def test_day_energy_matches_a_day_and_is_none_without_readings(self):
+        start=1_800_000_000_000//86400000*86400000;end=start+86400000
+        rows=[(start-60000,{'online':True,'power_w':10,'day_kwh':1.5}),(start+60000,{'online':True,'power_w':10,'day_kwh':0.0}),
+              (end-60000,{'online':True,'power_w':10,'day_kwh':0.8}),(end+1000,{'online':True,'power_w':10,'day_kwh':5})]
+        with self.a.database() as db,db:
+            db.executemany('INSERT INTO samples VALUES(?,?,?)',[('inverter-1000',ts,json.dumps(v)) for ts,v in rows])
+            db.executemany('INSERT INTO samples VALUES(?,?,?)',[('inverter-600',start+i*300000,json.dumps({'online':True,'power_w':12})) for i in range(12)])
+        self.assertEqual(self.a.day_energy('inverter-1000',start,end),800.0)
+        self.assertEqual(self.a.day_energy('inverter-600',start,end),13.0)    # 55 minutes plus the ten-minute hold
+        self.assertIsNone(self.a.day_energy('garage-inverter',start,end))
+        with self.assertRaises(ValueError):self.a.day_energy('other',start,end)
+        self.assertFalse(self.calls)
     def test_new_periods_are_bounded_and_do_not_contact_vendor(self):
         with self.a.database():pass
         for window in ['live','2h','4h','8h','today','yesterday','previous24h','24h','7d','30d']:
