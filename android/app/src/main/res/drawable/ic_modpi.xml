@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ModPi logo, redrawn from router/web/favicon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:fillColor="#111829" android:pathData="M112,0 H400 A112,112 0 0 1 512,112 V400 A112,112 0 0 1 400,512 H112 A112,112 0 0 1 0,400 V112 A112,112 0 0 1 112,0 Z" />
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.92" android:scaleY="0.92">
+        <path android:fillColor="#F59E0B" android:pathData="M77,243 H435 A13,13 0 0 1 435,269 H77 A13,13 0 0 1 77,243 Z" />
+        <path android:fillColor="#0B1020" android:strokeColor="#0B1020" android:strokeWidth="20" android:strokeLineJoin="round" android:pathData="M298,40 L128,272 H240 L210,472 L384,224 H272 Z" />
+        <group>
+            <clip-path android:pathData="M0,0 H512 V256 H0 Z" />
+            <path android:fillColor="#38BDF8" android:pathData="M298,40 L128,272 H240 L210,472 L384,224 H272 Z" />
+        </group>
+        <group>
+            <clip-path android:pathData="M0,256 H512 V512 H0 Z" />
+            <path android:fillColor="#34D399" android:pathData="M298,40 L128,272 H240 L210,472 L384,224 H272 Z" />
+        </group>
+    </group>
+</vector>

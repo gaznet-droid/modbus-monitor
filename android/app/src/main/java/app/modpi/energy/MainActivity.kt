@@ -63,8 +63,8 @@ class MainActivity : Activity() {
 
         column.addView(
             text(
-                "To add it: touch and hold an empty space on the Home Screen, tap Widgets, find ModPi Energy and drag it onto the screen. " +
-                    "Tap the widget to refresh it. It also refreshes by itself about every 15 to 30 minutes, which is as often as Android allows.",
+                "To add it: touch and hold an empty space on the Home Screen, tap Widgets, find ModPi Energy and drag a widget onto the screen: the live figures, or the last 7 days in either of two layouts. " +
+                    "Tap a widget to refresh it. It also refreshes by itself about every 15 to 30 minutes, which is as often as Android allows.",
                 14f, Color.parseColor("#9A9AA2"),
             ).apply { setPadding(0, dp(18), 0, 0) },
         )
@@ -100,6 +100,7 @@ class MainActivity : Activity() {
                         status.text = "Working. The widget will use this."
                         showPreview(result.reading, null)
                         ModPiWidget.refresh(applicationContext, null)
+                        WeekWidget.refresh(applicationContext, null)
                     }
                     is Store.Result.Failed -> status.text = "Could not read it: ${result.why}."
                 }

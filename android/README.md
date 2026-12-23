@@ -4,6 +4,14 @@ A small Home Screen widget for Android that shows the same figures as the ModPi 
 Solar now with the Charging line, Import, House and Battery volts with the charge bar, and
 Solar, Import and Export today.
 
+A second widget, Home Energy Consumption, shows the energy the house used over the last 7 days (today
+included): the total and one bar a day. It reads `/api/widget/week`, worked out from the same pasted
+address. House energy is grid import less export plus the three inverters. A day with gaps shows a
+dash and is left out of the total, and the widget then says how many days it counted.
+
+A third widget, 7 Days Consumption, shows the same figures in another layout: the total in the title,
+full-width bars, and each day's kWh under its date.
+
 It reads the public, read-only `/api/widget` summary (see `router/widget.py` for the exact
 fields). No libraries, no sign-in, no account.
 

@@ -70,6 +70,56 @@ class WidgetBuildTests(unittest.TestCase):
         self.assertEqual(out["loadW"], 400.0)
 
 
+def meter(imp, exp, covered):
+    return {"import_wh": imp, "export_wh": exp, "coverage_s": covered}
+
+
+class WidgetWeekTests(unittest.TestCase):
+    def test_house_is_import_less_export_plus_inverters(self):
+        self.assertEqual(w.house_wh(meter(3000.0, 500.0, 86400), 86400, [400.0, 200.0, 0.0]), 3100.0)
+        self.assertEqual(w.house_wh(meter(0.0, 500.0, 86400), 86400, [100.0, 0.0, 0.0]), 0.0)
+
+    def test_a_day_with_gaps_or_an_unknown_inverter_is_null(self):
+        self.assertIsNone(w.house_wh(meter(3000.0, 0.0, 70000), 86400, [0.0, 0.0, 0.0]))
+        self.assertIsNone(w.house_wh(meter(3000.0, 0.0, 86400), 86400, [0.0, None, 0.0]))
+        self.assertIsNone(w.house_wh(meter(0.0, 0.0, 0.0), 60, [0.0, 0.0, 0.0]))
+        self.assertIsNotNone(w.house_wh(meter(10.0, 0.0, 100), 300, [0.0, 0.0, 0.0]))   # just after midnight
+
+    def test_total_leaves_unknown_days_out_and_says_so(self):
+        out = w.build_week(NOW, [("2026-12-20", 1500.0), ("2026-12-21", None), ("2026-12-22", 2000.0)])
+        self.assertEqual((out["totalKwh"], out["daysCounted"]), (3.5, 2))
+        self.assertEqual(out["days"][1], {"date": "2026-12-21", "kwh": None})
+        self.assertIsNone(w.build_week(NOW, [("2026-12-21", None)]))
+
+    def test_seven_uk_days_across_the_clock_change(self):
+        now = 1792926000000                                     # 25 Oct 2026, 11:00 UK, clocks went back
+        days = m.week_days(now)
+        self.assertEqual([d for d, _, _ in days], ["2026-10-%d" % d for d in range(19, 26)])
+        self.assertEqual(days[-1][2], now)
+        self.assertEqual((now - days[-1][1]) / 3600000, 12)     # midnight to 11:00 is 12 hours that day
+        self.assertTrue(all((b - a) == 86400000 for _, a, b in days[:-1]))
+
+    def test_finished_days_are_added_up_once(self):
+        calls = []
+
+        class FakeStore:
+            def energy(self, start, end):
+                calls.append(start)
+                return meter(1000.0, 0.0, (end - start) / 1000)
+
+        class FakePlugs:
+            def day_energy(self, slug, start, end):
+                return 100.0
+
+        finished = {}
+        first = m.house_week(FakeStore(), FakePlugs(), NOW, finished)
+        self.assertEqual([wh for _, wh in first], [1300.0] * 7)
+        self.assertEqual(len(calls), 7)
+        m.house_week(FakeStore(), FakePlugs(), NOW + 1000, finished)
+        self.assertEqual(len(calls), 8)
+        self.assertEqual([wh for _, wh in m.house_week(FakeStore(), None, NOW, {})], [None] * 7)
+
+
 class FakeAuth:
     def enabled(self):
         return True
@@ -93,6 +143,12 @@ class WidgetHttpTests(unittest.TestCase):
                 self.assertEqual(data["gridW"], 321.0)
                 self.assertEqual(set(data), {"ts", "solarW", "chargingW", "gridW", "loadW", "batteryV",
                                              "batteryPct", "batteryW", "todayKwh"})
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(base + "/api/widget/week")
+                self.assertEqual(error.exception.code, 503)       # open, but no plug readings here
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(base + "/api/widget/week?x=1")
+                self.assertEqual(error.exception.code, 400)
                 for path in ("/api/live", "/api/history?window=1h", "/api/ewelink/latest", "/api/epever/latest"):
                     with self.assertRaises(urllib.error.HTTPError) as error:
                         urllib.request.urlopen(base + path)

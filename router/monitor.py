@@ -405,7 +405,7 @@ ICON_FILES={
 AUTH_PUBLIC={"/login","/enrol","/auth.js","/health","/version","/api/integrations/ewelink/callback",
     "/auth/google/start","/auth/google/callback","/auth/passkey/options","/auth/passkey/login",
     "/auth/passkey/register-options","/auth/passkey/register","/chart.umd.min.js","/ewelink.js",
-    "/api/widget"}|set(ICON_FILES)
+    "/api/widget","/api/widget/week"}|set(ICON_FILES)
 AUTH_PAGES={"/login":"login.html","/enrol":"login.html","/admin":"admin.html"}
 
 # Signed-in pages and their scripts. three.js is vendored so the 3D solar page needs no outside host.
@@ -431,9 +431,34 @@ def rewrite_bonds_html(body):
         body=body.replace(attr,attr[:-1]+BONDS_PREFIX.encode()+b"/")
     return body.replace(b"<header>",b"<header>"+BONDS_BACK,1)
 
+def week_days(now):
+    """The last seven UK days, today last: [(date, start ms, end ms)], today ending now."""
+    midnight=datetime.fromtimestamp(now/1000,LONDON).replace(hour=0,minute=0,second=0,microsecond=0)
+    starts=[midnight-timedelta(days=n) for n in range(6,-1,-1)]
+    edges=[int(d.timestamp()*1000) for d in starts]+[now]
+    return [(d.strftime("%Y-%m-%d"),a,b) for d,a,b in zip(starts,edges,edges[1:]) if b>a]
+
+def house_week(store, ewelink, now, finished):
+    """House energy for each of the last seven days. finished keeps days that are over, so only today is re-added."""
+    days=[]
+    for date,start,end in week_days(now):
+        wh=finished.get(date)
+        if wh is None:
+            try:
+                parts=[ewelink.day_energy(slug,start,end) if ewelink is not None else None for slug in widget_summary.INVERTERS]
+                wh=widget_summary.house_wh(store.energy(start,end),(end-start)/1000,parts)
+            except (OSError,RuntimeError,ValueError,KeyError,sqlite3.Error):
+                wh=None
+            if wh is not None and end<now: finished[date]=wh
+        days.append((date,wh))
+    for date in set(finished)-{d for d,_ in days}: del finished[date]
+    return days
+
 def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_port=None,
             juwai_local=None, juwai_source="cloud", epever=None, network=None):
     widget_cache={}
+    week_cache={"v":None,"finished":{}}
+    week_lock=threading.Lock()
     # Juwai readings come from one source: juwai_source ("cloud" or "local") picks what everyone sees.
     juwai_sources={"cloud":tuya,"local":juwai_local}
     class Handler(BaseHTTPRequestHandler):
@@ -732,6 +757,18 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                         body=widget_summary.build(now,live,plugs,safe(epever.latest) if epever is not None else None,
                                                   wh,energy.get("import_wh"),energy.get("export_wh"))
                         cached=widget_cache["v"]=(now,body)
+                    if cached[1] is None:
+                        return self.send(503,{"error":"No readings yet"})
+                    return self.send(200,cached[1])
+                if parsed.path=="/api/widget/week":
+                    # Public like /api/widget: seven daily house totals for the Android widget (see widget.py).
+                    if query: raise ValueError()
+                    now=int(time.time()*1000)
+                    with week_lock:
+                        cached=week_cache["v"]
+                        if cached is None or now-cached[0]>=300000:
+                            days=house_week(store,ewelink,now,week_cache["finished"])
+                            cached=week_cache["v"]=(now,widget_summary.build_week(now,days))
                     if cached[1] is None:
                         return self.send(503,{"error":"No readings yet"})
                     return self.send(200,cached[1])
