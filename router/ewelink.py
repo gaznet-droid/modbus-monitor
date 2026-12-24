@@ -149,6 +149,43 @@ def period_energy(readings, start, end, use_counter, baseline=None):
     method = 'counter' if not held else 'mixed' if counted else 'estimate'
     return {'wh': round(wh, 1), 'method': method}
 
+def fine_points(readings, start, end, cap=2000):
+    """The readings themselves for step-drawn graphs, as [[ts, power or None]].
+
+    Display only, for graphs that must show sharp on/off edges (Dad, 23-24 Dec:
+    the fridge graph was too rounded, on every graph). Short windows keep every
+    reading. Longer ones are thinned by time bucket, keeping each bucket's first,
+    lowest, highest and last reading in time order, so compressor on/off edges and
+    extremes survive while the reply stays bounded. A missing or offline reading,
+    or a gap over fifteen minutes, becomes a None point so the line breaks there
+    instead of joining across the unknown or dropping to zero."""
+    segments, segment = [], []
+    for ts, power, _ in readings:
+        if power is None or (segment and ts-segment[-1][0] > 900000):
+            if segment: segments.append(segment); segment = []
+            if power is None: continue
+        segment.append([ts, power])
+    if segment: segments.append(segment)
+    total = sum(len(s) for s in segments)
+    if total > cap:
+        width = max(1, (end-start)//(cap//4))
+        thinned = []
+        for segment in segments:
+            buckets = {}
+            for point in segment: buckets.setdefault(point[0]//width, []).append(point)
+            kept = []
+            for bucket in buckets.values():
+                chosen = {id(bucket[0]), id(bucket[-1]),
+                          id(min(bucket, key=lambda p: p[1])), id(max(bucket, key=lambda p: p[1]))}
+                kept.extend(p for p in bucket if id(p) in chosen)
+            thinned.append(kept)
+        segments = thinned
+    points = []
+    for segment in segments:
+        if points: points.append([segment[0][0], None])
+        points.extend(segment)
+    return points
+
 class Ewelink:
     def __init__(self, storage_directory, guard, config='/etc/modbus-ewelink.json', transport=None):
         self.storage_directory, self.guard = storage_directory, guard
@@ -469,11 +506,13 @@ class Ewelink:
                 points=[[ts,total/count] for ts,(total,count) in sorted(points.items())],
                 bucket_ms=bucket,bucket_unit=unit,energy=period_energy(readings,start,end,
                     window in COUNTER_WINDOWS,baseline),**plans)
-            if window in ('15m','live'):
-                # The readings themselves, for graphs that must show sharp on/off edges
-                # (Dad, 23 Dec: the past-hour fridge graph was too rounded). Display only:
+            if window in ('15m','live') or slug=='fridge':
+                # The readings themselves, for graphs that must show sharp on/off edges.
+                # Dad, 24 Dec: the fridge graph was still rounded on the longer views, so
+                # the fridge gets them on every window (thinned, edges kept); other plugs
+                # keep them on the short windows only, to bound reply sizes. Display only:
                 # points, bins and energy above keep the five-minute accounting.
-                result['fine_points']=[[ts,power] for ts,power,_ in readings if power is not None]
+                result['fine_points']=fine_points(readings,start,end)
             # One cached period per device; browser reads never call the vendor.
             self.history_cache[slug]=(window,time.monotonic()+60,result)
             return result

@@ -974,7 +974,7 @@
     <article class="dash-card" id="dcFridge" data-state="stale" data-go="ewelink" data-card="ew-fridge" role="button" tabindex="0" aria-label="Open the fridge details">
       <header><h2>Fridge</h2><span class="dash-chev" aria-hidden="true">›</span></header>
       <div class="dash-main"><div class="dash-big" id="dcFrBig">— W</div><div class="dash-tag" id="dcFrTag">Waiting</div></div>
-      <div class="dash-spark" id="dcFrSpark" role="img" aria-label="Fridge power, past hour"></div>
+      <div class="dash-spark" id="dcFrSpark" role="img" aria-label="Fridge power graph"></div>
       <dl class="dash-facts"><div><dt>Today</dt><dd id="dcFrToday">—</dd></div><div><dt>Freezer</dt><dd id="dcFrTemp">—</dd></div><div><dt class="dash-plabel" data-suffix=" avg">Past hour avg</dt><dd id="dcFrAvg">—</dd></div></dl>
     </article>
     <article class="dash-card" id="dcGarden" data-state="stale" data-go="system" data-dev="garden" role="button" tabindex="0" aria-label="Open the Garden inverter details">
@@ -2766,9 +2766,9 @@ function renderDash(){
   dSet('dcFrAvg',frPts.length?dN(frPts.reduce((t,p)=>t+p[1],0)/frPts.length,'W'):'—');
   const fz=(dash.home?.devices||[]).find(d=>d.kind==='temp'&&/freezer|fridge/i.test((d.name||'')+' '+(d.place||''))&&Number.isFinite(d.temperature_c)),fzT=fz?fz.temperature_c:NaN;
   dSet('dcFrTemp',fz&&!fz.stale?dN(fzT,'°C',1):'—');
-  // Past hour uses the readings themselves, drawn as steps, so fridge on/off edges stay sharp
-  // (Dad, 23 Dec: five-minute averaging made it too rounded). Other periods keep the usual points.
-  const frFine=dashPeriod==='hour'?(dash.hist.fridge?.fine_points||[]).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1])):[];
+  // Every period uses the readings themselves, drawn as steps, so fridge on/off edges stay sharp
+  // (Dad, 23-24 Dec: five-minute averaging made it too rounded, on all graphs everywhere).
+  const frFine=(dash.hist.fridge?.fine_points||[]).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1]));
   const frGraph=frFine.length>1?frFine:frPts;
   dSpark('dcFrSpark',frGraph.map(p=>[p[0],p[1]]),{min:0,step:frGraph===frFine,from:dash.hist.fridge?.start,to:dash.hist.fridge?.end});
   // Garden inverter.

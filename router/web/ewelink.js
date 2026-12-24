@@ -97,7 +97,10 @@
     g.draw=()=>{
       const history=g.history;
       if(!history||!available())return;
-      const bars=mobile.matches&&!SHORT.includes(history.window);
+      // The fridge is never averaged into bars or smoothed points: Dad, 24 Dec, its graph
+      // was rounded on all graphs everywhere, and fridges switch on and off in steps.
+      const fridge=history.device==='fridge'&&(history.fine_points||[]).length>1;
+      const bars=mobile.matches&&!SHORT.includes(history.window)&&!fridge;
       $e('bins').hidden=!bars;$e('back').hidden=!bars||!g.week;
       let data,labels=[],unit=g.week?'day':history.bucket_unit;
       if(bars){
@@ -106,15 +109,16 @@
         g.showBin(g.selectedBin);
       }else{
         data=[];let previous=null;
-        for(const [ts,value] of history.points){
-          if(previous!==null&&ts-previous>Math.max(900000,history.bucket_ms*1.5))data.push({x:previous+1,y:null});
+        for(const [ts,value] of (fridge?history.fine_points:history.points)){
+          if(value===null||value===undefined){data.push({x:ts,y:null});previous=null;continue;}
+          if(previous!==null&&ts-previous>Math.max(900000,fridge?0:history.bucket_ms*1.5))data.push({x:previous+1,y:null});
           data.push({x:ts,y:value});previous=ts;
         }
       }
       $e('heading').textContent=bars?'Average power by '+unit:'Power over time';
       if(g.chart)g.chart.destroy();
       const chart=g.chart=new Chart($e('chart'),{type:bars?'bar':'line',plugins:[coverage],
-        data:{labels,datasets:[{label:bars?'Average power':'Power',data,parsing:bars?undefined:false,borderColor:'#38bdf8',backgroundColor:'#38bdf8',borderWidth:bars?0:2,borderRadius:bars?3:0,pointRadius:history.points.length===1?3:0,pointHitRadius:12,spanGaps:false,minBarLength:2,barPercentage:.8,categoryPercentage:.85}]},
+        data:{labels,datasets:[{label:bars?'Average power':'Power',data,parsing:bars?undefined:false,borderColor:'#38bdf8',backgroundColor:'#38bdf8',borderWidth:bars?0:2,borderRadius:bars?3:0,pointRadius:(fridge?history.fine_points:history.points).length===1?3:0,pointHitRadius:12,spanGaps:false,stepped:fridge&&!bars?'before':false,tension:0,minBarLength:2,barPercentage:.8,categoryPercentage:.85}]},
         options:{responsive:true,maintainAspectRatio:false,animation:false,
           onClick:event=>{if(bars)g.showBin(Math.round(chart.scales.x.getValueForPixel(event.x)));},
           // Touch screens report taps as touch events, not clicks, so select the bar under the finger here too.
@@ -122,8 +126,8 @@
           scales:{x:{type:bars?'category':'linear',grid:{display:!bars,color:'#222f49'},ticks:{color:'#94a3b8',maxTicksLimit:mobile.matches?5:8,maxRotation:0,callback:bars?undefined:v=>date(v,SHORT.includes(history.window)||['today','24h','previous24h','yesterday'].includes(history.window)?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'})}},y:{beginAtZero:bars,grid:{color:'#222f49'},ticks:{color:'#94a3b8',callback:v=>v+' W'}}},
           plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>bars?binLabel(g.shownBins[items[0].dataIndex],unit,true):date(items[0].parsed.x),label:item=>format(item.parsed.y,'W')+(bars?' average':'')}}}}});
       g.highlight();
-      const count=history.points.length;
-      $e('note').textContent=bars?'Bars show average power in W. Hatched slots have no readings. Tap a bar for its details.':'Stored power readings · gaps indicate missing readings.';
+      const count=(fridge?history.fine_points:history.points).length;
+      $e('note').textContent=bars?'Bars show average power in W. Hatched slots have no readings. Tap a bar for its details.':fridge?'Fridge readings drawn as steps, so on and off stay square · gaps indicate missing readings.':'Stored power readings · gaps indicate missing readings.';
       if(!count)$e('note').textContent='No recorded power readings in this period.';
     };
     // A new reply: fresh means a different device or period, so start again on the latest bar.

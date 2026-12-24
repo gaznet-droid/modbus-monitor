@@ -254,7 +254,53 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual([(b['samples'],b['mean_w']) for b in present],[(1,50.0)])
         self.assertEqual(data['energy'],{'wh':1.7,'method':'estimate'})
         self.a.history_cache.clear()
-        self.assertNotIn('fine_points',self.a.history('fridge','24h'))
+        # Dad, 24 Dec: rounded on all graphs everywhere, so the fridge gets fine
+        # points on longer windows too; other plugs stay short-window only.
+        self.assertIn('fine_points',self.a.history('fridge','24h'))
+        self.a.history_cache.clear()
+        self.assertNotIn('fine_points',self.a.history('inverter-1000','24h'))
         self.assertFalse(self.calls)
+
+    def test_fridge_fine_points_long_window_edges_gaps_and_cap(self):
+        now=int(time.time()*1000);base=now//300000*300000
+        rows=[]
+        # Three hours of 30-second readings in the past day: square on/off cycles,
+        # then an offline spell, then on again. Edges and the gap must survive.
+        for i in range(360):
+            rows.append((base-(400-i)*30000,100 if (i//20)%2 else 0))
+        rows.append((base-39*30000,None))
+        rows.append((base-30*30000,100));rows.append((base,100))
+        with self.a.database() as db,db:
+            db.executemany('INSERT INTO samples VALUES(?,?,?)',
+                [('fridge',ts,json.dumps({'online':power is not None,'power_w':power or 0}))
+                 for ts,power in rows])
+        data=self.a.history('fridge','24h')
+        fine=data['fine_points']
+        self.assertEqual([p[1] for p in fine[:4]],[0.0,0.0,0.0,0.0])
+        self.assertIn(100.0,[p[1] for p in fine])
+        self.assertIn(None,[p[1] for p in fine])          # gap breaks, never zero-filled
+        self.assertEqual(fine[-1],[base,100.0])
+        # Five-minute accounting is untouched by the display points.
+        self.assertTrue(all(p[1] in (0.0,50.0,100.0) for p in data['points']))
+        self.assertIsNotNone(data['energy']['wh'])
+        # A month of 30-second readings is thinned to a bounded reply, extremes kept.
+        with self.a.database() as db,db:
+            db.execute('DELETE FROM samples')
+            db.executemany('INSERT INTO samples VALUES(?,?,?)',
+                [('fridge',base-i*30000,json.dumps({'online':True,'power_w':100 if i%40<20 else 0}))
+                 for i in range(20000)])
+        self.a.history_cache.clear()
+        fine=self.a.history('fridge','30d')['fine_points']
+        self.assertLessEqual(len(fine),2100)
+        self.assertEqual({p[1] for p in fine},{0.0,100.0})
+        self.assertFalse(self.calls)
+
+    def test_fridge_graphs_are_step_drawn_everywhere(self):
+        web=Path(__file__).parent.parent/'router'/'web'
+        page=(web/'index.html').read_text();chart=(web/'ewelink.js').read_text()
+        self.assertNotIn("dashPeriod==='hour'?(dash.hist.fridge",page)
+        self.assertIn('step:frGraph===frFine',page)
+        self.assertIn("stepped:fridge&&!bars?'before':false",chart)
+        self.assertIn("history.device==='fridge'",chart)
 
 if __name__=='__main__':unittest.main()
