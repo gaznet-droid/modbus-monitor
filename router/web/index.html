@@ -995,6 +995,7 @@
       <div class="dash-main"><div class="dash-big" id="dcHouseBig">— kWh</div><div class="dash-tag">Today so far</div></div>
       <div class="trend-bars" id="dcHouseBars" role="img" aria-label="House energy for each of the last seven UK days"></div>
       <dl class="dash-facts trend"><div><dt>Vs yesterday by now</dt><dd id="dcHouseVs">—</dd></div><div><dt>Average finished day</dt><dd id="dcHouseAvg">—</dd></div><div><dt>Last week</dt><dd id="dcHousePrev">—</dd></div><div><dt>Highest finished day</dt><dd id="dcHouseHigh">—</dd></div></dl>
+      <p class="period-note" id="dcHouseDaylight">Daylight today —</p>
       <p class="period-note" id="dcHouseNote">UK days · today still counting</p>
     </article>
   </div>
@@ -2694,6 +2695,31 @@ function dLevel(soc){return soc<=10?'red':soc<=20?'amber':'ok';}
 // the page only formats them. Date labels come from the server's UK date, never the phone clock.
 const dKwh=v=>Number.isFinite(v)?v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})+' kWh':'—';
 const dDayLabel=(date,short)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date||'');return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',...(short?{}:{day:'numeric',month:'short'})}):'—';};
+// Daylight today (Dad, 24 Dec: sunrise to sunset): total daylight for the current UK date at the
+// house, with the sunrise and sunset clock times. Same sun maths and coordinates as the Solar
+// page (solar.html), worked out on the page; no outside service. Times are UK wall-clock minutes,
+// so the phone's timezone cannot shift them, and the cached line rolls over with the UK date.
+const HOUSE_LAT=52.45,HOUSE_LON=-2.39;
+const sunAltDeg=utc=>{const D2R=Math.PI/180,dt=new Date(utc);
+  const N=(utc-Date.UTC(dt.getUTCFullYear(),0,0))/864e5,decl=-23.44*Math.cos(2*Math.PI/365*(N+10))*D2R;
+  const B=2*Math.PI/365*(N-81),eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B);
+  const uh=dt.getUTCHours()+dt.getUTCMinutes()/60,H=((uh+HOUSE_LON/15+eot/60)-12)*15*D2R,phi=HOUSE_LAT*D2R;
+  return Math.asin(Math.sin(phi)*Math.sin(decl)+Math.cos(phi)*Math.cos(decl)*Math.cos(H))/D2R;};
+let daylightCache={date:'',line:''};
+function daylightLine(now=Date.now()){
+  const p=ukParts(now),key=p.year+'-'+p.month+'-'+p.day;
+  if(daylightCache.date===key)return daylightCache.line;
+  let rise=null,set=null,prev=null;
+  for(let mm=0;mm<1440;mm++){
+    const up=sunAltDeg(ukWallToEpoch(p.year,p.month,p.day,Math.floor(mm/60),mm%60))>-0.833;
+    if(prev!==null&&up!==prev){if(up&&rise===null)rise=mm;else if(!up&&rise!==null&&set===null)set=mm;}
+    prev=up;
+  }
+  const fmt=mm=>String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0');
+  const line=(rise===null||set===null)?'Daylight today —'
+    :'Daylight today '+Math.floor((set-rise)/60)+'h '+String((set-rise)%60).padStart(2,'0')+'m · sunrise '+fmt(rise)+' · sunset '+fmt(set);
+  daylightCache={date:key,line};return line;
+}
 function renderHouse(){
   const week=dash.week,days=week?.days||[],today=days[days.length-1];
   dCard('dcHouse',days.length?'live':'stale',days.length?'Last 7 UK days':'Waiting','none');
@@ -2711,6 +2737,7 @@ function renderHouse(){
   const prev=week?.previousWeek;
   dSet('dcHousePrev',prev?dKwh(prev.totalKwh)+' · '+dKwh(prev.averageKwhPerDay)+'/day ('+prev.daysCounted+' days)':'—');
   dSet('dcHouseHigh',week?.highestDay?dDayLabel(week.highestDay.date)+' · '+dKwh(week.highestDay.kwh):'—');
+  $('dcHouseDaylight').textContent=daylightLine();
   dSet('dcHouseNote',(Number.isFinite(today?.importedKwh)?'Imported today so far '+dKwh(today.importedKwh)+' · ':'')+'UK days · today still counting'+(days.length&&!prev?' · last week needs more counted days':''));
 }
 function renderDash(){
