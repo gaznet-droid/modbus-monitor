@@ -1546,7 +1546,7 @@ function renderOutput(o){
   if(stamp)$o('Age').dateTime=new Date(stamp).toISOString();
   const period=o.period(),have=o.key===period&&o.epKey===period,energy=o.epHistory?.energy,eWh=Number.isFinite(energy?.generated_kwh)?energy.generated_kwh*1000:null;
   $o('Energy').textContent=have&&wh.every(Number.isFinite)?kwh(wh[0]+wh[1]+wh[2]):'— Wh';
-  $o('EnergyParts').textContent=!have?'':wh.every(Number.isFinite)?'Energy: '+OUTPUT_NAMES.map((n,i)=>n+' '+kwh(wh[i])+' ('+outputMethod(o.history[OUTPUT_IDS[i]])+')').join(' + ')+'.'+(OUTPUT_IDS.some(id=>outputMethod(o.history[id])!=='own counter')?' Estimates come from power readings that the cloud updates only now and then, so they can read low.':'')+(eWh==null?'':' Battery charging energy from the Epever: '+kwh(eWh)+', not counted in the total.')+(energy?.partial?' The Epever part is counted only from its first stored reading in this period.':''):'Energy to house unavailable: no readings from the '+OUTPUT_NAMES.filter((n,i)=>wh[i]==null).join(' or the ')+' for this period.';
+  $o('EnergyParts').textContent=!have?'':wh.every(Number.isFinite)?'Energy: '+OUTPUT_NAMES.map((n,i)=>n+' '+kwh(wh[i])+' ('+outputMethod(o.history[OUTPUT_IDS[i]])+')').join(' + ')+'.'+(OUTPUT_IDS.some(id=>outputMethod(o.history[id])!=='own counter')?' Estimates come from power readings that the cloud updates only now and then, so they are approximate.':'')+(eWh==null?'':' Battery charging energy from the Epever: '+kwh(eWh)+', not counted in the total.')+(energy?.partial?' The Epever part is counted only from its first stored reading in this period.':''):'Energy to house unavailable: no readings from the '+OUTPUT_NAMES.filter((n,i)=>wh[i]==null).join(' or the ')+' for this period.';
   drawOutput(o);
 }
 // Graph of the total on the plugs' time buckets: a bucket counts only when all three plugs and the Epever have a reading in it; anything else is left as a gap.
@@ -2081,7 +2081,7 @@ function flowCountedText(keys){
   const names={o1:'1000 watt inverter',oG:'Garden inverter',o6:'600 watt inverter',c:'charger',f:'fridge'},own=keys.map(k=>names[k]);
   const est=Object.keys(names).filter(k=>!keys.includes(k)).map(k=>names[k]);
   const list=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0];
-  return (own.length?'The '+list(own)+' '+(own.length>1?'use their plugs\' own energy counters':'uses its plug\'s own energy counter')+'. ':'')+'The '+list(est)+' '+(est.length>1?'are':'is')+' estimated from power readings, which can read low.';
+  return (own.length?'The '+list(own)+' '+(own.length>1?'use their plugs\' own energy counters':'uses its plug\'s own energy counter')+'. ':'')+'The '+list(est)+' '+(est.length>1?'are':'is')+' estimated from power readings, so the figure is approximate.';
 }
 function flowNodeText(id,node,r){
   const name=[...FLOW_LEFT,...FLOW_RIGHT].find(n=>n[0]===id)[1],v=node[id]||0;

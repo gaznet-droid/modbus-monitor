@@ -56,7 +56,7 @@
     if(cell)cell.textContent=fmtEnergy(energyWh(r));
     const method=r?.energy?.method;
     if(label)label.textContent='Used '+word+(method==='estimate'?' (estimate)':method==='mixed'?' (part estimate)':'');
-    if(cell)cell.title=method==='counter'?'From the plug\'s own energy counter':method?'Estimated from power readings, which the cloud updates only now and then, so it can read low':'';
+    if(cell)cell.title=method==='counter'?'From the plug\'s own energy counter':method?'Estimated from power readings, which the cloud updates only now and then, so it is approximate':'';
   }
   // The System tab's detail uses the same wording: r is the plug's /api/ewelink/history reply for period.
   window.ewelinkEnergy=(card,r,period)=>showEnergy(card,r,PERIOD_WORD[period]||'this period');

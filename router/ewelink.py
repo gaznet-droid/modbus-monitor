@@ -37,7 +37,6 @@ HUNDREDTHS = {190, 277, 7032}  # POWR3, MINI-DIM and the Roborock plug report po
 # kWh (checked 14 Nov 2026 against integrated power). The POWR2 plugs (UIID 32) send none: their
 # history only comes back after a command, which this adapter never sends.
 DAY_COUNTER = {190}
-COUNTER_WINDOWS = {'today', 'yesterday', '24h', 'previous24h', '7d', '30d'}
 HOLD_CAP = 600  # an estimate holds each reading until the next one, for at most ten minutes
 HOME_KINDS = {'temp', 'door', 'switch'}
 HOME_SLUG = re.compile(r'[a-z0-9-]{1,32}')
@@ -121,13 +120,17 @@ def home_metrics(params, uiid, kind):
         out.update(metrics(params,uiid))
     return out
 
-def period_energy(readings, start, end, use_counter, baseline=None):
+def period_energy(readings, start, end, baseline=None):
     """Energy for a period from [(ts, power_w or None, day_kwh or None)] in time order.
 
     Where the plug sends its own day counter, the energy is the sum of its rises, a fall being the
-    plug's midnight restart. Before the first counter reading, or for plugs without one, power is
-    held from each reading to the next for at most HOLD_CAP seconds: an estimate."""
-    first = next((i for i, r in enumerate(readings) if r[2] is not None), None) if use_counter else None
+    plug's midnight restart. That holds for every period, short ones included: Dad, 25 Dec, Past
+    8 hours estimated from power readings read 108 Wh against Today's counter-based 99 Wh, and a
+    shorter period must never beat the longer one it sits inside. The counter moves in 10 Wh
+    steps, so short periods jump in chunks rather than creeping. Before the first counter
+    reading, or for plugs without one, power is held from each reading to the next for at most
+    HOLD_CAP seconds: an estimate."""
+    first = next((i for i, r in enumerate(readings) if r[2] is not None), None)
     if first is None: cut, last = end, None
     elif baseline is not None: cut, last = start, baseline  # a counter reading just before: no estimate
     else: cut, last = readings[first][0], readings[first][2]  # count from the first counter reading
@@ -505,7 +508,7 @@ class Ewelink:
             result=dict(device=slug,window=window,start=start,end=end,
                 points=[[ts,total/count] for ts,(total,count) in sorted(points.items())],
                 bucket_ms=bucket,bucket_unit=unit,energy=period_energy(readings,start,end,
-                    window in COUNTER_WINDOWS,baseline),**plans)
+                    baseline),**plans)
             if window in ('15m','live') or slug=='fridge':
                 # The readings themselves, for graphs that must show sharp on/off edges.
                 # Dad, 24 Dec: the fridge graph was still rounded on the longer views, so
@@ -529,7 +532,7 @@ class Ewelink:
             for ts,payload in db.execute(query,(slug,end,start)):
                 value=json.loads(payload)
                 readings.append((ts,number(value.get('power_w')) if value.get('online') else None,number(value.get('day_kwh'))))
-        return period_energy(readings,start,end,True,day_kwh(before[1]) if before else None)['wh']
+        return period_energy(readings,start,end,day_kwh(before[1]) if before else None)['wh']
 
     def poll(self):
         delay = 0

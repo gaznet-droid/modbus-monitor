@@ -114,30 +114,59 @@ class AdapterTests(unittest.TestCase):
         m=60000
         # 0.10 kWh before the period, rising to 0.30, the plug's midnight restart to 0.02, then 0.05.
         rows=[(0,50,0.12),(10*m,50,0.30),(20*m,0,0.02),(30*m,0,0.05)]
-        self.assertEqual(e.period_energy(rows,0,40*m,True,baseline=0.10),{'wh':250.0,'method':'counter'})
+        self.assertEqual(e.period_energy(rows,0,40*m,baseline=0.10),{'wh':250.0,'method':'counter'})
         # Without a reading just before, counting starts at the first reading in the period.
-        self.assertEqual(e.period_energy(rows,0,40*m,True),{'wh':230.0,'method':'counter'})
+        self.assertEqual(e.period_energy(rows,0,40*m),{'wh':230.0,'method':'counter'})
         # A restart between the reading before the period and the first one in it counts all of the first.
-        self.assertEqual(e.period_energy([(0,1,0.04),(m,1,0.06)],0,2*m,True,baseline=0.9),{'wh':60.0,'method':'counter'})
+        self.assertEqual(e.period_energy([(0,1,0.04),(m,1,0.06)],0,2*m,baseline=0.9),{'wh':60.0,'method':'counter'})
     def test_estimate_holds_readings_with_a_gap_cap(self):
         m=60000
         rows=[(0,60,None),(5*m,30,None),(60*m,None,None),(65*m,12,None)]
         # 60 W for 5 min, 30 W for the 10-minute cap only, offline counts nothing, 12 W to the end (5 min).
-        self.assertEqual(e.period_energy(rows,0,70*m,True),{'wh':11.0,'method':'estimate'})
-        self.assertEqual(e.period_energy([],0,70*m,True),{'wh':None,'method':None})
+        self.assertEqual(e.period_energy(rows,0,70*m),{'wh':11.0,'method':'estimate'})
+        self.assertEqual(e.period_energy([],0,70*m),{'wh':None,'method':None})
         # Counter readings only from part way: estimate before, counter after.
         mixed=[(0,120,None),(10*m,120,0.50),(20*m,120,0.52)]
-        self.assertEqual(e.period_energy(mixed,0,30*m,True),{'wh':40.0,'method':'mixed'})
-        # Short periods integrate the readings even when a counter exists (it moves in 10 Wh steps).
-        self.assertEqual(e.period_energy(mixed,0,30*m,False)['method'],'estimate')
+        self.assertEqual(e.period_energy(mixed,0,30*m),{'wh':40.0,'method':'mixed'})
+        # Even a short period uses the counter where one exists (Dad, 25 Dec: an estimated
+        # Past 8 hours beat the counter-based Today it sat inside). Spiky power is ignored.
+        spiky=[(0,500,0.10),(10*m,500,0.11),(20*m,0,0.11)]
+        self.assertEqual(e.period_energy(spiky,0,30*m,baseline=0.10),{'wh':10.0,'method':'counter'})
     def test_history_reports_counter_energy(self):
-        now=int(time.time()*1000);start=now-86400000
+        # Every period uses the plug counter where one exists, short ones included
+        # (Dad, 25 Dec: Past 8 hours 108 Wh estimated vs Today 99 Wh from counters).
+        now=int(time.time()*1000);h=3600000;m=60000;start=now-86400000
+        def put(db,slug,rows):
+            for ts,power,day in rows:
+                payload={'online':True,'power_w':power}
+                if day is not None:payload['day_kwh']=day
+                db.execute('INSERT INTO samples VALUES(?,?,?)',(slug,ts,json.dumps(payload)))
         with self.a.database() as db,db:
-            for ts,day in [(start-600000,0.10),(start+600000,0.20),(now-600000,0.45)]:
-                db.execute('INSERT INTO samples VALUES(?,?,?)',('fridge',ts,json.dumps({'online':True,'power_w':40,'day_kwh':day})))
+            put(db,'fridge',[(start-10*m,40,0.10),(start+10*m,40,0.20),(now-10*m,40,0.45)])
+            # 8h: baseline just before the period, counter rise wins over spiky power.
+            put(db,'inverter-1000',[(now-8*h-10*m,500,0.10),(now-7*h,500,0.18),(now-10*m,500,0.19)])
+            # 15m/live: counter in 10 Wh steps, no creeping estimate between steps.
+            put(db,'inverter-600',[(now-20*m,90,0.30),(now-10*m,90,0.31),(now-2*m,90,0.32)])
+            # Crossing the plug's midnight restart inside an 8h period.
+            put(db,'charger-inverter',[(now-8*h-10*m,0,0.90),(now-7*h,0,0.95),(now-6*h,0,0.02),(now-10*m,0,0.05)])
+            # No counter at all (Garden POWR2): still a labelled estimate.
+            put(db,'garage-inverter',[(now-30*m,60,None),(now-10*m,60,None)])
         self.assertEqual(self.a.history('fridge','24h')['energy'],{'wh':350.0,'method':'counter'})
-        self.assertEqual(self.a.history('fridge','live')['energy']['method'],'estimate')
+        self.assertEqual(self.a.history('inverter-1000','8h')['energy'],{'wh':90.0,'method':'counter'})
+        self.assertEqual(self.a.history('inverter-600','15m')['energy'],{'wh':20.0,'method':'counter'})
+        self.assertEqual(self.a.history('inverter-600','live')['energy'],{'wh':20.0,'method':'counter'})
+        self.assertEqual(self.a.history('charger-inverter','8h')['energy'],{'wh':100.0,'method':'counter'})
+        self.assertEqual(self.a.history('garage-inverter','8h')['energy']['method'],'estimate')
         self.assertFalse(self.calls)
+    def test_history_no_baseline_is_part_estimate(self):
+        # Counter readings only from part way into the period: estimate before, counter after.
+        now=int(time.time()*1000);m=60000
+        with self.a.database() as db,db:
+            for ts,day in [(now-30*m,None),(now-20*m,0.50),(now-10*m,0.52)]:
+                payload={'online':True,'power_w':120}
+                if day is not None:payload['day_kwh']=day
+                db.execute('INSERT INTO samples VALUES(?,?,?)',('fridge',ts,json.dumps(payload)))
+        self.assertEqual(self.a.history('fridge','live')['energy'],{'wh':40.0,'method':'mixed'})
     def test_home_metrics_scale_hundredths_and_door_lock(self):
         self.assertEqual(e.home_metrics({'temperature':'1712','humidity':'9377','battery':50},1770,'temp'),
                          {'temperature_c':17.12,'humidity_pct':93.77,'battery_pct':50.0})
