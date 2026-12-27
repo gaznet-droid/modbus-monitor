@@ -534,8 +534,7 @@
         .sys-plan [data-state="lit"] .sys-name { fill:var(--text-main); }
         .sys-plan [data-state="stale"] .sys-big, .sys-plan [data-state="stale"] .sys-small, .sys-plan [data-state="stale"] .sys-name { fill:#64748b; }
         .sys-plan [data-state="stale"] .sys-ic { color:#475569; }
-        /* The Epever's panel figures arrive about every 10 minutes: dimmed once over 3 minutes old; the time and Wh today stay bright. */
-        .sys-plan #sysEpever[data-old="true"] .sys-big, .sys-plan #sysEpever[data-old="true"] #sysEpeverS1, .sys-plan #sysEpever[data-old="true"] #sysEpeverS2 { opacity:.5; }
+        /* The Epever's panel figures arrive about every 10 minutes; the reading time under them says how old they are. Same colours as every other lit box (Gareth, 27 Dec: Boost, V panel and W in). */
         .sys-plan [data-state="stale"] rect, .sys-plan [data-state="nm"] rect { stroke-dasharray:4 3; }
         .sys-plan [data-state="nm"] rect { fill:none; }
         .sys-plan .sys-sock { fill:var(--bg-base); }
@@ -1070,11 +1069,11 @@
             </div>
           </div>
           <div class="flow-summary" aria-label="Energy flow totals"><div>Energy in<strong id="flowIn">— kWh</strong></div><div>To house<strong id="flowHouse">— kWh</strong></div><div>Solar share<strong id="flowSolar">—</strong></div></div>
-          <div id="flowChart" role="img" aria-label="Energy flow from the panels, battery and mains charger to the house, the battery and losses, for the period chosen above"></div>
+          <div id="flowChart" role="img" aria-label="Energy flow from the panels, the battery-fed 600 watt inverter and the mains charger to the house, the battery and losses, for the period chosen above"></div>
           <p id="flowDetail" class="period-note" aria-live="polite">Tap a band or a bar for its figures.</p>
           <p id="flowNote" class="period-note"></p>
           <details><summary>Show as a table</summary><table><thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Energy</th></tr></thead><tbody id="flowTable"></tbody></table></details>
-          <details><summary>How this is worked out</summary><p class="period-note">It follows Dad&#8217;s wiring: the Shed, Garage and 275 watt panels feed the 1000 watt inverter and the Epever; the Epever and the mains charger fill the battery, which feeds the 600 watt inverter; the Garden panel feeds the Garden inverter. The house figure is the three inverter plugs. The 275 watt panels have no meter, so they are estimated as whatever the 1000 watt inverter and the Epever drew beyond what the Shed and Garage meters measured. Battery discharge is what the 600 watt inverter drew beyond what the Epever and the charger were putting in at the time. Inverters are taken as 90 percent efficient, and the rest is shown as losses, together with any measured solar nothing was drawing. Worked out in five minute steps or longer for long periods; steps without readings from the inverters, the Epever and both meters are left out. It goes back 30 days at most.</p></details>
+          <details><summary>How this is worked out</summary><p class="period-note">It follows Dad&#8217;s wiring: the Shed, Garage and 275 watt panels feed the 1000 watt inverter and the Epever; the Epever and the mains charger fill the battery, which feeds the 600 watt inverter; the Garden panel feeds the Garden inverter. The house figure is the three inverter plugs. The 275 watt panels have no meter, so they are estimated as whatever the 1000 watt inverter and the Epever drew beyond what the Shed and Garage meters measured. The 600 watt inverter band on the left is the battery-fed part only: what the 600 watt inverter drew from the battery beyond what the Epever and the charger were putting in at the time, estimated at 90 percent efficiency. The rest of its output is already in the solar and mains charger bands. Inverters are taken as 90 percent efficient, and the rest is shown as losses, together with any measured solar nothing was drawing. Worked out in five minute steps or longer for long periods; steps without readings from the inverters, the Epever and both meters are left out. It goes back 30 days at most.</p></details>
         </article>
 
         </section>
@@ -1981,7 +1980,7 @@ async function getJSON(url,signal){const response=await fetch(url,{signal,cache:
 // Energy flow (Sankey) for the Power tab's period. Worked out in the page from the stored histories (Shed and Garage meters, the inverter, charger and fridge plugs, the Epever), following Dad's wiring; the method is spelled out under the diagram. Drawn as plain SVG, so no extra library.
 const FLOW_EFF=0.9,FLOW_CARRY=900000,FLOW_WINDOWS=[['live',3600],['2h',7200],['4h',14400],['8h',28800],['24h',86400],['7d',604800],['30d',2592000]];
 const FLOW_COLOURS={solar:'#c98500',battery:'#199e70',mains:'#e66767',house:'#3987e5',loss:'#64748b'};
-const FLOW_LEFT=[['shed','Shed panels','solar'],['garage','Garage panels','solar'],['garden','Garden panel','solar'],['unmetered','275 W panels','solar'],['battery','Battery','battery'],['charger','Mains charger','mains']];
+const FLOW_LEFT=[['shed','Shed panels','solar'],['garage','Garage panels','solar'],['garden','Garden panel','solar'],['unmetered','275 W panels','solar'],['battery','600 W inverter','battery'],['charger','Mains charger','mains']];
 const FLOW_RIGHT=[['house','House','house'],['store','Battery charge','battery'],['loss','Losses','loss']];
 let flowData=null,flowKey='',flowTime=0,flowController=null,flowResult=null;
 function flowPeriod(){
@@ -2072,7 +2071,7 @@ function renderFlow(p){
   $('flowIn').textContent=flowKwh(total);$('flowHouse').textContent=flowKwh(node.house||0);
   $('flowSolar').textContent=Math.round(solar/total*100)+'%';
   const pct=Math.round(r.covered/r.hours*100);
-  $('flowNote').textContent=[p.note,pct<95?'Readings cover '+pct+' percent of this period; the rest is left out.':'', 'The 275 watt panels and the battery discharge are estimates.',
+  $('flowNote').textContent=[p.note,pct<95?'Readings cover '+pct+' percent of this period; the rest is left out.':'', 'The 275 watt panels and the battery-fed part of the 600 watt inverter are estimates.',
     flowCountedText(r.counted)].filter(Boolean).join(' ');
   $('flowDetail').textContent='Tap a band or a bar for its figures.';
   drawFlow(r,node,total);
@@ -2087,7 +2086,7 @@ function flowNodeText(id,node,r){
   const name=[...FLOW_LEFT,...FLOW_RIGHT].find(n=>n[0]===id)[1],v=node[id]||0;
   if(id==='house')return 'House '+flowKwh(v)+': 1000 watt inverter '+flowKwh(r.parts.o1)+', Garden inverter '+flowKwh(r.parts.oG)+', 600 watt inverter '+flowKwh(r.parts.o6)+'. The fridge plug recorded '+flowKwh(r.parts.f)+' of this.';
   if(id==='unmetered')return '275 watt panels '+flowKwh(v)+', estimated: there is no meter on these panels.';
-  if(id==='battery')return 'Battery discharge '+flowKwh(v)+', estimated from the 600 watt inverter.';
+  if(id==='battery')return '600 watt inverter '+flowKwh(v)+' · est.: the battery-fed part only, the energy drawn from the battery beyond what the Epever and the charger were putting in at the time. The rest of the 600 watt inverter\'s output is already counted in the solar and mains charger bands, so it is not counted twice.';
   if(id==='loss')return 'Losses '+flowKwh(v)+': inverter conversion, taken as 10 percent, plus any measured solar nothing was drawing.';
   return name+' '+flowKwh(v)+'.';
 }
@@ -2500,9 +2499,8 @@ function renderSystem([tuya,epever,plugs]){
   sysAll('DCS1').forEach(n=>n.textContent=dcVolts.length?sysNum(dcVolts.reduce((t,v)=>t+v,0)/dcVolts.length,'V',1)+(dcVolts.length<3?' ('+dcVolts.length+' of 3)':''):'');
   const ev=epever?.values||{},fresh=!!epever&&!epever.stale,eLive=fresh&&Number.isFinite(ev.pv_w),gone=epever?'Old reading':'No reading',charging=eLive&&ev.pv_w>0&&ev.charge_state!==0;
   if(eLive)times.push(epever.observed_at);
-  // The panel figures come from a reading taken about every 10 minutes: show its time, and dim the figures once it is over 3 minutes old.
+  // The panel figures come from a reading taken about every 10 minutes: show its time under them.
   sysSet('Epever',eLive,sysNum2(ev.pv_w,'W')+' in',...(eLive?epeverLines(ev,charging):[gone,'','']),eLive&&Number.isFinite(epever.observed_at)?'at '+homeTime(epever.observed_at):'');
-  sysAll('Epever').forEach(g=>g.dataset.old=String(eLive&&epever.age_seconds>180));
   sysLine('Epever',charging);sysLine('Batt',charging);sysLit('Epever',charging);
   const bLive=fresh&&Number.isFinite(ev.batt_v),bits=[];
   if(Number.isFinite(ev.batt_a))bits.push(sysNum2(ev.batt_a,'A'));
