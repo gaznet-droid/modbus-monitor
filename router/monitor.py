@@ -478,6 +478,26 @@ def house_week(store, ewelink, now, finished, count=7):
     for date in set(finished)-{d for d,_,_ in days}: del finished[date]
     return days
 
+def uptime_seconds():
+    """Seconds since the Pi started, so the outage alerts (alerts/) can tell when it restarted."""
+    try:
+        return int(float(Path("/proc/uptime").read_text().split()[0]))
+    except (OSError,ValueError,IndexError):
+        return None
+
+def reading_ages(meters, epever):
+    """Seconds since each solar meter and the Epever was last heard from; None when unknown."""
+    ages={}
+    try:
+        for device in (meters.latest()["devices"] if meters is not None else ()):
+            ages[device["id"]]=device["age_seconds"]
+    except (OSError,RuntimeError,sqlite3.Error):
+        pass
+    result=epever.latest() if epever is not None else None
+    heard=result["last_heard_at"] if result else None
+    ages["epever"]=max(0,(result["server_time"]-heard)//1000) if heard is not None else None
+    return ages
+
 def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_port=None,
             juwai_local=None, juwai_source="cloud", epever=None, network=None):
     widget_cache={}
@@ -832,7 +852,8 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                     return self.send(200,{k:info.get(k) for k in ("commit","deployed_at","subject")})
                 if parsed.path=="/health":
                     live=store.live()
-                    return self.send(200 if not live["stale"] else 503,{"ok":not live["stale"],"latest_ts":live["latest"]["ts"] if live["latest"] else None})
+                    return self.send(200 if not live["stale"] else 503,{"ok":not live["stale"],"latest_ts":live["latest"]["ts"] if live["latest"] else None,
+                        "up_s":uptime_seconds(),"ages":reading_ages(juwai_sources[juwai_source],epever)})
                 return self.send(404,{"error":"Not found"})
             except AuthError as error:
                 return self.send(error.status,{"error":str(error)})

@@ -344,3 +344,19 @@ is recognised by its length and place in the burst (see the top of router/epever
   Guardian settings; saving over them cuts the app off.
 - pi/epever_tap.py is the raw logger and relay used for the first test; keep it for fault-finding
   (stop modpi-epever first; they use the same port).
+
+## Wi-Fi recovery and saved logs (28 Dec 2026)
+On 27 December the Pi restarted, never rejoined Dad's Wi-Fi and stayed offline until it was
+restarted by hand. `sudo sh pi/install-resilience.sh`, run from a checkout on the Pi, installs:
+
+- modpi-wifi-recover.timer: every two minutes, checks that wlan0 is connected and the router
+  answers a ping. If not, it asks for each saved Wi-Fi by name; after 10 minutes it restarts
+  NetworkManager; after 30 minutes it restarts the Pi, then not again for six hours. A dead
+  internet line is left alone. See what it did: `journalctl -t sh -g modpi-wifi`.
+- /etc/systemd/journald.conf.d/60-modpi-journal.conf: the system log is kept on the card
+  (100 MB at most). Read the boot before this one with `journalctl -b -1`.
+- /etc/NetworkManager/conf.d/60-modpi-wifi.conf: Wi-Fi power saving off.
+
+These files are not applied by auto-deploy; run the installer again after changing them.
+modpi-tuya (the old Tuya cloud collector) is disabled: its trial has ended.
+Undo: disable modpi-wifi-recover.timer, delete the files above and restart systemd-journald.

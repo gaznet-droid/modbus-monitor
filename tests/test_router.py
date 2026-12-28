@@ -35,6 +35,29 @@ class MonitorTests(unittest.TestCase):
             finally:
                 server.shutdown();thread.join();server.server_close();s.db.close()
 
+    def test_health_reports_uptime_and_reading_ages(self):
+        class Meters:
+            def latest(self): return {"devices":[{"id":"shed","age_seconds":61},{"id":"garage","age_seconds":None}]}
+        class Epever:
+            def latest(self): return {"last_heard_at":1000,"server_time":91000}
+        class Broken:
+            def latest(self): raise RuntimeError("no data")
+        self.assertEqual(m.reading_ages(Meters(),Epever()),{"shed":61,"garage":None,"epever":90})
+        self.assertEqual(m.reading_ages(Broken(),None),{"epever":None})
+        self.assertGreaterEqual(m.uptime_seconds(),0)
+        with tempfile.TemporaryDirectory() as folder:
+            s=m.Store(str(Path(folder)/'test.db'))
+            s.add(int(time.time()*1000),100)
+            server=m.WebServer(('127.0.0.1',0),m.handler(s,Path(folder),juwai_local=Broken(),juwai_source="local"))
+            thread=threading.Thread(target=server.serve_forever);thread.start()
+            try:
+                with urllib.request.urlopen('http://127.0.0.1:%d/health'%server.server_address[1]) as response:
+                    body=json.load(response)
+                self.assertEqual((body["ok"],body["ages"]),(True,{"epever":None}))
+                self.assertIsInstance(body["up_s"],int)
+            finally:
+                server.shutdown();thread.join();server.server_close();s.db.close()
+
     def test_zero_crossing_and_outage_energy(self):
         imp,exp,coverage=m.split_energy(100,-100,3)
         self.assertAlmostEqual(imp,75/3600)

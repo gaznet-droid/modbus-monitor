@@ -1,0 +1,8 @@
+[Unit]
+Description=Rejoin the Wi-Fi if the Pi has dropped off it
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/sbin/modpi-wifi-recover
+TimeoutStartSec=110
