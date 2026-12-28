@@ -33,7 +33,7 @@ class PowerGenerationCard(unittest.TestCase):
         card = HTML.split('id="genCard"', 1)[1].split('id="flowCard"', 1)[0]
         self.assertLess(card.index('id="genPeriod"'), card.index('id="genMobileTotal"'))
         self.assertLess(card.index('id="genMobileSplit"'), card.index('mobile-generation-label'))
-        self.assertIn('>Estimated</span>', card)
+        self.assertIn('>Estimated · includes full 600 W inverter supply</span>', card)
         self.assertNotIn('estimated generation', card)
 
     def test_mobile_compare_includes_the_total_series(self):
@@ -48,10 +48,10 @@ class PowerGenerationCard(unittest.TestCase):
         buttons = HTML.split('id="genMeterButtons"', 1)[1].split('</div>', 1)[0]
         self.assertIn('data-meter="combo"', buttons)
         self.assertNotIn('data-meter="garden"', buttons)
-        self.assertIn("/api/ewelink/history?device=garage-inverter&window='+p.window", HTML)
-        self.assertIn("history.combo=comboMeter(history.p275,g)", HTML)
-        self.assertIn("()=>activeTab==='power',['shed','garage','combo'])", HTML)
-        self.assertIn("const parts=()=>['shed','garage',...(v.ids.includes('combo')?['combo']:[])]", HTML)
+        self.assertIn("plug('garage-inverter')", HTML)
+        self.assertIn("history.combo=comboMeter(history.p275,g);history.inv600=inv600;", HTML)
+        self.assertIn("()=>activeTab==='power',['shed','garage','combo','inv600'])", HTML)
+        self.assertIn("const parts=()=>['shed','garage',...(v.ids.includes('combo')?['combo']:[]),...(v.ids.includes('inv600')?['inv600']:[])]", HTML)
         # Dad, 25 Nov (later): everything added together into one line, no meter buttons, no split, no metric choice.
         self.assertIn("const single=()=>v.ids.includes('combo');", HTML)
         self.assertIn("el('meters').hidden=bars||single();", HTML)

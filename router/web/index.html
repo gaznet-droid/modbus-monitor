@@ -909,7 +909,7 @@
           <a class="site-brand" href="/"><img src="/favicon.svg" width="32" height="32" alt=""><span id="siteTitle">ModPi</span></a>
           <span class="info-wrap" id="sysHeaderInfo" hidden>
             <button type="button" class="info-tip" aria-label="About the System diagram" aria-expanded="false" aria-controls="sysKeyTip">i</button>
-            <div id="sysKeyTip" class="info-popover" role="tooltip" hidden><p>Four sets of panels. The 200 watt Garden panel feeds the Garden inverter; its only reading is that inverter's eWeLink plug. The 400 watt Shed and Garage panels and the 275 watt set each pass through a meter into DC. DC feeds the 1000 watt inverter and the Epever, which charges the 24 volt battery that runs the 600 watt inverter. The DC bar shows the average voltage of the Shed, Garage and 275 meters, which is the voltage feeding the 1000 watt inverter; a meter with an old reading is left out. Total solar to house is the three inverters added together; what the Epever takes in is battery charging, shown separately and not taken off. A mains battery charger, switched by hand, sits below the Epever and feeds the 24 volt battery around the right-hand side of the Epever. That plug is a separate mains input and is not part of the solar total. The Shed and garage total on Generation is those two meters only; the 275 watt meter has its own card.</p></div>
+            <div id="sysKeyTip" class="info-popover" role="tooltip" hidden><p>Four sets of panels. The 200 watt Garden panel feeds the Garden inverter; its only reading is that inverter's eWeLink plug. The 400 watt Shed and Garage panels and the 275 watt set each pass through a meter into DC. DC feeds the 1000 watt inverter and the Epever, which charges the 24 volt battery that runs the 600 watt inverter. The DC bar shows the average voltage of the Shed, Garage and 275 meters, which is the voltage feeding the 1000 watt inverter; a meter with an old reading is left out. Total solar to house is the three inverters added together; what the Epever takes in is battery charging, shown separately and not taken off. A mains battery charger, switched by hand, sits below the Epever and feeds the 24 volt battery around the right-hand side of the Epever. That plug is a separate mains input and is not part of the solar total. The Generation total is Shed, Garage, 275 and Garden plus the full 600 watt inverter supply (Gareth, 28 Dec), so some energy is counted at the panels and again through the battery, and mains-charged battery energy may be included.</p></div>
           </span>
           </div>
         <div class="tab-bar">
@@ -1048,16 +1048,16 @@
           </div>
           <p id="genLimit" class="period-note" hidden></p>
           <div class="juwai-mobile-only">
-            <div class="mobile-generation-summary"><strong id="genMobileTotal">— kWh</strong><div id="genMobileSplit" class="mobile-generation-split"></div><span class="mobile-generation-label">Estimated</span></div>
+            <div class="mobile-generation-summary"><strong id="genMobileTotal">— kWh</strong><div id="genMobileSplit" class="mobile-generation-split"></div><span class="mobile-generation-label">Estimated · includes full 600 W inverter supply</span></div>
             <h3 id="genMobileHeading" class="mobile-chart-heading">Generation by hour</h3>
             <div class="mobile-meter-buttons" id="genMeterButtons" role="group" aria-label="Chart meter"><button type="button" data-meter="total" aria-pressed="true">Total</button><button type="button" data-meter="shed" aria-pressed="false">Shed</button><button type="button" data-meter="garage" aria-pressed="false">Garage</button><button type="button" data-meter="combo" aria-pressed="false" aria-label="275 watt panels and Garden together">275 + Garden</button><button type="button" data-meter="compare" aria-pressed="false" aria-label="Compare all">All</button></div>
             <button type="button" id="genWeekBack" class="mobile-week-button" hidden>← All weeks</button>
             <div class="mobile-chart"><canvas id="genMobileChart" role="img" aria-label="Generation chart; use the period details selector below for values"></canvas></div>
             <div id="genBinControls" class="mobile-bin-controls"><label for="genBucketChoice">Details for <select id="genBucketChoice" class="mobile-bucket-choice"></select></label><div id="genBucketDetails" class="mobile-bucket-details" role="status" aria-live="polite"></div><button type="button" id="genWeekDrill" class="mobile-week-button" hidden>View daily detail</button></div>
             <p id="genCoverage" class="period-note"></p>
-            <details class="mobile-calculation"><summary>How this is calculated</summary><p class="period-note">Generation is estimated from the meters' power readings. Reverse flow contributes no generation. Gaps over 30 minutes are excluded. Bars with incomplete readings show recorded generation only. Grey hatched slots mean no data, not zero generation. Days use UK time.</p></details>
+            <details class="mobile-calculation"><summary>How this is calculated</summary><p class="period-note">Generation is estimated from the meters' power readings, and the total also includes the full 600 W inverter supply from its plug counter (Gareth, 28 Dec). Some of that supply was already counted when the panels generated it, and some may come from the mains-charged battery, so the total is not pure generation. Reverse flow contributes no generation. Gaps over 30 minutes are excluded. Bars with incomplete readings show recorded figures only. Grey hatched slots mean no data, not zero. Days use UK time.</p></details>
           </div>
-          <div class="juwai-chart juwai-desktop-chart"><canvas id="genChart" role="img" aria-label="Shed, Garage, 275 watt panels and combined power for the period chosen above"></canvas></div>
+          <div class="juwai-chart juwai-desktop-chart"><canvas id="genChart" role="img" aria-label="Shed, Garage, 275 watt panels, Garden and 600 watt inverter combined power for the period chosen above"></canvas></div>
           <p id="genNote" class="period-note juwai-desktop-chart" aria-live="polite">Loading generation…</p>
         </article>
 
@@ -1729,7 +1729,7 @@ function mobileBinLabel(b,unit,long=false){
 // The Shed, Garage, 275 and Total chart. Desktop: lines, with the Power, Voltage or Current choice. Mobile (600 pixels wide or less): bars of estimated generation with per-bar details, or lines for Live periods and for voltage and current, with Total, Shed, Garage and Compare.
 // One per panel: e names that panel's elements, active() says whether its tab is showing. The caller sets history (the /api/tuya/history replies by device), window (the history window), ready and label, then calls draw().
 // ids are the meters drawn; the Total line shows only with both Shed and Garage. Without e.mobile (the System detail, one meter) it draws lines at every width.
-const GEN_METERS={shed:['Shed','#38bdf8'],garage:['Garage','#34d399'],p275:['275 watt panels','#f472b6'],combo:['275 + Garden','#a78bfa']};
+const GEN_METERS={shed:['Shed','#38bdf8'],garage:['Garage','#34d399'],p275:['275 watt panels','#f472b6'],combo:['275 + Garden','#a78bfa'],inv600:['600 W inverter','#f97316']};
 // Dad, 25 Nov: the 200 watt Garden panel on the Power tab's Generation card. Its only reading is the Garden inverter's eWeLink plug,
 // so its history is reshaped to look like a meter's: power only, and energy per slot from the plug's five-minute averages.
 // Dad, 25 Nov: the 275 and the Garden are one source on this card. Both are put on the Garden plug's five-minute slots and
@@ -1761,7 +1761,7 @@ function genChart(e,active,ids=['shed','garage','p275']){
   const v={history:{},window:'',ready:false,label:'',chart:null,mobile:null,meter:'total',week:null,bin:null,bins:[],ids};
   const both=()=>v.ids.includes('shed')&&v.ids.includes('garage');
   // What Total adds up: Shed and Garage; on the Power tab's card also the 275 and Garden together (Dad, 25 Nov).
-  const parts=()=>['shed','garage',...(v.ids.includes('combo')?['combo']:[])];
+  const parts=()=>['shed','garage',...(v.ids.includes('combo')?['combo']:[]),...(v.ids.includes('inv600')?['inv600']:[])];
   // Dad, 25 Nov: on the Power tab's card everything is added together into one line, with no meter buttons;
   // each source on its own is on the System tab.
   const single=()=>v.ids.includes('combo');
@@ -1802,7 +1802,7 @@ function genChart(e,active,ids=['shed','garage','p275']){
       if(series){chart.options.scales.x.min=series.start;chart.options.scales.x.max=series.end;}
     }
     // 275 + Garden is power only (the Garden plug measures mains), so it steps aside for voltage and current.
-    if(v.ids.includes('combo'))chart.data.datasets[v.ids.indexOf('combo')].hidden=el('metric').value!=='power_w';
+    for(const id of ['combo','inv600'])if(v.ids.includes(id))chart.data.datasets[v.ids.indexOf(id)].hidden=el('metric').value!=='power_w';
     if(single()){v.ids.forEach((id,i)=>{chart.data.datasets[i].hidden=true;});chart.options.plugins.legend.display=false;}
     if(both()){
       const combined=chart.data.datasets[v.ids.length];combined.hidden=el('metric').value!=='power_w';
@@ -1813,11 +1813,12 @@ function genChart(e,active,ids=['shed','garage','p275']){
       const gMap=new Map();
       for(const p of garage){if(Number.isFinite(p.y))gMap.set(bucket(p.x),p.y);}
       // 275 + Garden readings are five-minute averages: each meter time takes the latest one within its slot.
-      const gi=v.ids.indexOf('combo'),garden=gi<0?null:(chart.data.datasets[gi].data||[]).filter(p=>Number.isFinite(p.y)),gStep=v.history.combo?.step_ms||300000;
-      const gardenAt=x=>{if(!garden)return 0;let lo=0,hi=garden.length-1,best=null;while(lo<=hi){const m=(lo+hi)>>1;if(garden[m].x<=x){best=garden[m];lo=m+1;}else hi=m-1;}return best&&x-best.x<gStep*1.5?best.y:null;};
+      const plugAt=id=>{const i=v.ids.indexOf(id);if(i<0)return ()=>0;const data=(chart.data.datasets[i].data||[]).filter(p=>Number.isFinite(p.y)),step=v.history[id]?.step_ms||300000;
+        return x=>{let lo=0,hi=data.length-1,best=null;while(lo<=hi){const m=(lo+hi)>>1;if(data[m].x<=x){best=data[m];lo=m+1;}else hi=m-1;}return best&&x-best.x<step*1.5?best.y:null;};};
+      const gardenAt=plugAt('combo'),inv600At=plugAt('inv600');
       combined.data=shed.map(p=>{
-        const gy=gMap.get(bucket(p.x)),dy=gardenAt(p.x);
-        return {x:p.x,y:Number.isFinite(p.y)&&Number.isFinite(gy)&&Number.isFinite(dy)?p.y+gy+dy:null};
+        const gy=gMap.get(bucket(p.x)),dy=gardenAt(p.x),iy=inv600At(p.x);
+        return {x:p.x,y:Number.isFinite(p.y)&&Number.isFinite(gy)&&Number.isFinite(dy)&&Number.isFinite(iy)?p.y+gy+dy+iy:null};
       });
     }
     chart.$units=[{id:'y',text:field.label+' ('+field.unit+')'}]; // drawn above the axis by the shared graph style
@@ -1825,7 +1826,7 @@ function genChart(e,active,ids=['shed','garage','p275']){
     const counted=both()?parts():v.ids,energies=counted.map(id=>v.history[id]?.energy),complete=energies.every(e=>Number.isFinite(e?.estimated_kwh));
     const covered=energies.map(e=>e?.coverage_s||0), duration=energies[0]?.period_s||0;
     const hours=s=>(s/3600).toLocaleString(undefined,{maximumFractionDigits:1});
-    el('note').textContent=v.ready?('Generation is estimated from '+(v.history[counted[0]]?.source==='local'?'1-minute local':'15-minute')+' readings. Gaps over 30 minutes are excluded. '+
+    el('note').textContent=v.ready?('Generation is estimated from '+(v.history[counted[0]]?.source==='local'?'1-minute local':'15-minute')+' readings. '+(counted.includes('inv600')?'The total includes the full 600 W inverter supply, some already counted at the panels and some possibly from the mains-charged battery, so it is not pure generation. ':'')+'Gaps over 30 minutes are excluded. '+
       (duration?'Recorded: '+counted.map((id,i)=>GEN_METERS[id][0]+' '+hours(covered[i])+'h').join(', ')+' of '+hours(duration)+'h. ':'')+
       (complete||!both()?'':'Not enough readings for a combined total. ')+
       (['today','yesterday'].includes(v.window)?'Calendar days use UK time.':'')):'Loading generation…';
@@ -1875,7 +1876,7 @@ function genChart(e,active,ids=['shed','garage','p275']){
       v.bins=left.map(b=>[b,...others.map(m=>m.get(key(b)))]);
       labels=v.bins.map(pair=>mobileBinLabel(pair[0],unit));
       const sum=pair=>pair.every(b=>Number.isFinite(b?.estimated_kwh))?pair.reduce((t,b)=>t+b.estimated_kwh,0):null;
-      datasets=single()?[{label:'All solar',data:v.bins.map(sum),backgroundColor:'#fbbf24',borderRadius:3,barPercentage:.8,categoryPercentage:.85,minBarLength:2}]
+      datasets=single()?[{label:'All solar + 600 W inverter',data:v.bins.map(sum),backgroundColor:'#fbbf24',borderRadius:3,barPercentage:.8,categoryPercentage:.85,minBarLength:2}]
         :ids.map((id,i)=>({label:names[i],data:v.bins.map(pair=>pair[i]?.estimated_kwh??null),backgroundColor:GEN_METERS[id][1],borderRadius:3,barPercentage:.8,categoryPercentage:.85,minBarLength:2}));
       el('heading').textContent='Estimated generation by '+unit+(v.week?' · '+mobileBinLabel(v.week,'week'):'');
       el('choice').replaceChildren(...labels.map((label,i)=>{const o=document.createElement('option');o.value=i;o.textContent=mobileBinLabel(v.bins[i][0],unit,true);return o;}));
@@ -1884,15 +1885,15 @@ function genChart(e,active,ids=['shed','garage','p275']){
     }else{
       const field=juwaiFields[metric];if(metric!=='power_w'&&v.meter==='total')v.meter='compare';
       // 275 + Garden gives power only.
-      if(metric!=='power_w'&&v.meter==='combo')v.meter='compare';
+      if(metric!=='power_w'&&['combo','inv600'].includes(v.meter))v.meter='compare';
       for(const button of el('meters').querySelectorAll('button')){button.hidden=metric!=='power_w'&&['total','combo'].includes(button.dataset.meter);button.setAttribute('aria-pressed',String(button.dataset.meter===v.meter));}
       const source=v.chart.data.datasets;
       const totalI=v.ids.length; // Total is appended after the meter series when both Shed and Garage are present
-      const power=metric==='power_w',shown=power?ids:ids.filter(id=>id!=='combo'),at=id=>v.ids.indexOf(id);
+      const power=metric==='power_w',shown=power?ids:ids.filter(id=>!['combo','inv600'].includes(id)),at=id=>v.ids.indexOf(id);
       if(single())v.meter='total';
       const pick=v.meter==='compare'?[...shown.map(at),...(power?[totalI]:[])]:[v.meter==='total'?totalI:at(v.meter)];
       datasets=pick.map(i=>source[i]&&({...source[i],data:source[i].data,hidden:false,fill:false})).filter(Boolean);
-      el('heading').textContent=single()?'All solar power':(v.meter==='compare'?named([...shown.map(id=>GEN_METERS[id][0]),...(power?['Total']:[])]):v.meter==='total'?'Total':GEN_METERS[v.meter][0])+' '+field.label.toLowerCase();
+      el('heading').textContent=single()?'All solar + 600 W inverter power':(v.meter==='compare'?named([...shown.map(id=>GEN_METERS[id][0]),...(power?['Total']:[])]):v.meter==='total'?'Total':GEN_METERS[v.meter][0])+' '+field.label.toLowerCase();
     }
     const series=v.history.shed||v.history.garage;
     v.mobile=new Chart(el('mobile'),{type:bars?'bar':'line',data:{labels,datasets},plugins:bars?[missingBins]:[],options:{responsive:true,maintainAspectRatio:false,animation:false,
@@ -2125,7 +2126,7 @@ function drawFlow(r,node,total){
   $('flowTable').replaceChildren(...rows.map(cells=>{const tr=document.createElement('tr');for(const c of cells){const td=document.createElement('td');td.textContent=c;tr.appendChild(td);}return tr;}));
 }
 // Generation chart on the Power tab: the Shed, Garage, 275 and Total chart for the Power tab's period. It is read with the net power history (on a period change and every minute), only while this tab is showing.
-const genView=genChart({chart:'genChart',metric:'genMetric',note:'genNote',total:'genMobileTotal',split:'genMobileSplit',coverage:'genCoverage',heading:'genMobileHeading',meters:'genMeterButtons',back:'genWeekBack',mobile:'genMobileChart',bins:'genBinControls',choice:'genBucketChoice',details:'genBucketDetails',drill:'genWeekDrill',style:'genStyle'},()=>activeTab==='power',['shed','garage','combo']);
+const genView=genChart({chart:'genChart',metric:'genMetric',note:'genNote',total:'genMobileTotal',split:'genMobileSplit',coverage:'genCoverage',heading:'genMobileHeading',meters:'genMeterButtons',back:'genWeekBack',mobile:'genMobileChart',bins:'genBinControls',choice:'genBucketChoice',details:'genBucketDetails',drill:'genWeekDrill',style:'genStyle'},()=>activeTab==='power',['shed','garage','combo','inv600']);
 let genController=null,genTime=0;
 // The Power tab's period as a generation history window. Over 30 days or custom dates show the past 30 days, as the Energy flow does.
 const GEN_WINDOWS={'15m':'15m','30m':'live','1h':'live','2h':'2h','4h':'4h','8h':'8h','1d':'today','24h':'24h','7d':'7d','30d':'30d'};
@@ -2147,8 +2148,9 @@ async function readGen(){
   let history;
   try{
     // The Garden plug's history is optional: without it the card still shows the meters, and Total shows as unavailable.
-    const garden=getJSON('/api/ewelink/history?device=garage-inverter&window='+p.window,c.signal).then(gardenAsMeter,e=>{if(e.name==='AbortError')throw e;return null;});
-    let g;[history,g]=await Promise.all([tuyaHistory(['shed','garage','p275'],p.window,c.signal),garden]);history.combo=comboMeter(history.p275,g);
+    const plug=device=>getJSON('/api/ewelink/history?device='+device+'&window='+p.window,c.signal).then(gardenAsMeter,e=>{if(e.name==='AbortError')throw e;return null;});
+    let g,inv600;[history,g,inv600]=await Promise.all([tuyaHistory(['shed','garage','p275'],p.window,c.signal),plug('garage-inverter'),plug('inverter-600')]);
+    history.combo=comboMeter(history.p275,g);history.inv600=inv600;
   }
   catch(e){if(!c.signal.aborted&&activeTab==='power')genView.fail();return;}
   if(c.signal.aborted||activeTab!=='power'||genView.window!==p.window)return;
@@ -2500,7 +2502,7 @@ function renderSystem([tuya,epever,plugs]){
   const ev=epever?.values||{},fresh=!!epever&&!epever.stale,eLive=fresh&&Number.isFinite(ev.pv_w),gone=epever?'Old reading':'No reading',charging=eLive&&ev.pv_w>0&&ev.charge_state!==0;
   if(eLive)times.push(epever.observed_at);
   // The panel figures come from a reading taken about every 10 minutes: show its time under them.
-  sysSet('Epever',eLive,sysNum2(ev.pv_w,'W')+' in',...(eLive?epeverLines(ev,charging):[gone,'','']),eLive&&Number.isFinite(epever.observed_at)?'at '+homeTime(epever.observed_at):'');
+  sysSet('Epever',eLive,sysNum2(ev.pv_w,'W')+' in',...(eLive?epeverLines(ev,charging):[gone,'','']),eLive&&Number.isFinite(epever.observed_at)?'at '+homeTime(epever.observed_at)+' UK time':'');
   sysLine('Epever',charging);sysLine('Batt',charging);sysLit('Epever',charging);
   const bLive=fresh&&Number.isFinite(ev.batt_v),bits=[];
   if(Number.isFinite(ev.batt_a))bits.push(sysNum2(ev.batt_a,'A'));
@@ -2527,15 +2529,15 @@ function renderSystem([tuya,epever,plugs]){
   const parts=[power.Inv1000,power.GarInv,power.Inv600],out=parts.every(v=>v!=null)?parts.reduce((t,v)=>t+v,0):null;
   sysSet('Output',out!=null,sysNum(out,'W'),'Total today',sysTodayWh==null?'— Wh':Math.round(sysTodayWh).toLocaleString()+' Wh');sysLit('Output',out>0);
   const seen=times.filter(Number.isFinite);
-  $('systemStatus').textContent=seen.length?'Latest reading '+homeTime(Math.max(...seen)):'No live readings';
+  $('systemStatus').textContent=seen.length?'Latest reading '+homeTime(Math.max(...seen))+' UK time':'No live readings';
 }
-// Today's generation total for the box on the System tab, in Wh: Shed + Garage + 275 + Garden since midnight, the same sum as the Power tab's Generation total (the 275 and Garden through comboMeter). Estimates; "—" until Shed, Garage and Garden are all known. Re-read about once a minute.
+// Today's generation total for the box on the System tab, in Wh: Shed + Garage + 275 + Garden + full 600 W inverter supply since midnight, the same sum as the Power tab's Generation total (Gareth, 28 Dec; not pure generation). Estimates; "—" until every part is known. Re-read about once a minute.
 let sysTodayWh=null,sysTodayAt=0;
 async function readSysToday(signal){
   const get=url=>getJSON(url,signal).catch(e=>{if(signal.aborted)throw e;return null;});
-  const [hist,garden]=await Promise.all([tuyaHistory(['shed','garage','p275'],'today',signal).catch(e=>{if(signal.aborted)throw e;return null;}),get('/api/ewelink/history?device=garage-inverter&window=today')]);
+  const [hist,garden,inv600]=await Promise.all([tuyaHistory(['shed','garage','p275'],'today',signal).catch(e=>{if(signal.aborted)throw e;return null;}),get('/api/ewelink/history?device=garage-inverter&window=today'),get('/api/ewelink/history?device=inverter-600&window=today')]);
   const combo=hist&&garden?comboMeter(hist.p275,gardenAsMeter(garden)):null;
-  const kwh=[hist?.shed,hist?.garage,combo].map(r=>r?.energy?.estimated_kwh);
+  const kwh=[hist?.shed,hist?.garage,combo,inv600?gardenAsMeter(inv600):null].map(r=>r?.energy?.estimated_kwh);
   sysTodayWh=kwh.every(Number.isFinite)?kwh.reduce((t,v)=>t+v,0)*1000:null;sysTodayAt=Date.now();
 }
 async function readSystem(version){
@@ -2806,7 +2808,7 @@ function renderDash(){
   dSpark('dcGaSpark',(dash.hist['garage-inverter']?.points||[]).map(p=>[p[0],p[1]]),{cls:'is-amber',min:0,from:dash.hist['garage-inverter']?.start,to:dash.hist['garage-inverter']?.end});
   renderHouse();
   const times=[latest?.ts,ep?.observed_at,...ds.map(d=>d?.ts),fr?.ts].filter(Number.isFinite);
-  $('dashNote').textContent=times.length?'Net power and solar update every few seconds. Latest reading '+homeTime(Math.max(...times))+'. Graphs show '+(dashPeriod==='today'?'today':'the '+dashP().label.toLowerCase())+'.':'No live readings';
+  $('dashNote').textContent=times.length?'Net power and solar update every few seconds. Latest reading '+homeTime(Math.max(...times))+' UK time. Graphs show '+(dashPeriod==='today'?'today':'the '+dashP().label.toLowerCase())+'.':'No live readings';
   for(const dt of document.querySelectorAll('.dash-plabel'))dt.textContent=dashP().label+(dt.dataset.suffix||'');
 }
 function d2(v){return Math.max(0,v);}
