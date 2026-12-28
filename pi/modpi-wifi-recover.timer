@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Pi's Wi-Fi every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

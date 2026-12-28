@@ -6,6 +6,11 @@ const MIN = 60000;
 // Checks in a row (two minutes apart) before an alert. Restarts and short Wi-Fi drops stay quiet.
 const NEEDED = { offline: 3, site: 3, stale: 8 };
 const ANY_FAULT = 8; // a fault that keeps changing kind still alerts
+// Solar meters and the Epever report day and night, so silence is a fault at any hour. In the three
+// weeks to 28 Dec 2026 the only gap this would have flagged was the outage itself.
+const QUIET_S = 20 * 60; // no reading for this long, seen on QUIET_CHECKS checks in a row
+const QUIET_CHECKS = 8; // also gives the meters time to report again after an outage
+const RESTART_GAP = 2 * MIN; // start time moved by more than timing jitter
 const REMIND = 24 * 60 * MIN;
 const PUSH_HOSTS = [".push.apple.com", "fcm.googleapis.com", ".push.services.mozilla.com", ".notify.windows.com"];
 
@@ -14,6 +19,8 @@ const TEXT = {
   site: ["ModPi site is down", "The Pi is online but the site on it is not answering properly."],
   stale: ["ModPi has no new readings", "The Pi and site are up, but grid meter readings have stopped."],
 };
+
+const SOURCES = { shed: "Shed solar meter", garage: "Garage solar meter", p275: "275 watt solar meter", epever: "Epever" };
 
 // ---- What one check means ----
 
@@ -30,7 +37,7 @@ export async function check(url, fetcher = fetch) {
     const text = await res.text();
     let body = null;
     try { body = JSON.parse(text); } catch {}
-    return { kind: classify(res.status, body), status: res.status };
+    return { kind: classify(res.status, body), status: res.status, up: body?.up_s, ages: body?.ages };
   } catch {
     return { kind: "offline", status: 0 };
   }
@@ -78,6 +85,48 @@ export function step(prev, kind, now) {
     message: { title: remind ? title.replace(" is ", " is still ").replace(" has ", " still has ") : title, body: `${body} Trouble since ${clock(s.badSince)}.` },
     delivered: { ...s, alerted: kind, alertedAt: now },
   };
+}
+
+const list = (ids) => ids.map((id) => SOURCES[id]).join(", ").replace(/, ([^,]*)$/, " and $1");
+
+// Everything one check can lead to: the outage rules above, a restart, and single sources going quiet.
+// Each alert has apply(), which gives the state to keep once that alert is delivered.
+export function plan(prev, result, now) {
+  const main = step(prev, result.kind, now), alerts = [];
+  const state = { ...main.state, readings: { ...prev.readings } };
+
+  if (Number.isFinite(result.up)) {
+    const boot = now - result.up * 1000;
+    if (prev.boot && boot - prev.boot > RESTART_GAP) state.restarted = { boot, seen: now };
+    state.boot = boot;
+  }
+  if (state.restarted && now - state.restarted.seen > 60 * MIN) state.restarted = null;
+
+  const restart = state.restarted && `The Pi restarted ${clock(state.restarted.boot)}.`;
+  if (main.message) {
+    const back = result.kind === "ok" && restart;
+    alerts.push({
+      message: back ? { ...main.message, body: `${main.message.body} ${restart}` } : main.message,
+      apply: (s) => ({ ...s, ...main.delivered, boot: s.boot, readings: s.readings, restarted: back ? null : s.restarted }),
+    });
+  } else if (restart && result.kind === "ok" && state.count >= 2) {
+    alerts.push({ message: { title: "ModPi restarted", body: `${restart} It is working normally.` }, apply: (s) => ({ ...s, restarted: null }) });
+  }
+
+  const stopped = [], back = [];
+  for (const id of Object.keys(SOURCES)) {
+    const age = result.ages?.[id];
+    if (!Number.isFinite(age)) continue; // not reachable or not known: leave it as it was
+    const r = { quiet: 0, fresh: 0, alerted: false, ...state.readings[id] };
+    if (age > QUIET_S) { r.quiet += 1; r.fresh = 0; } else { r.fresh += 1; r.quiet = 0; }
+    state.readings[id] = r;
+    if (!r.alerted && r.quiet >= QUIET_CHECKS) stopped.push(id);
+    if (r.alerted && r.fresh >= 2) back.push(id);
+  }
+  const mark = (ids, alerted) => (s) => ({ ...s, readings: { ...s.readings, ...Object.fromEntries(ids.map((id) => [id, { ...s.readings[id], alerted }])) } });
+  if (stopped.length) alerts.push({ message: { title: "ModPi readings stopped", body: `Nothing from the ${list(stopped)} for over 30 minutes. The Pi is online.` }, apply: mark(stopped, true) });
+  if (back.length) alerts.push({ message: { title: "ModPi readings are back", body: `Reporting again: ${list(back)}.` }, apply: mark(back, false) });
+  return { state, alerts };
 }
 
 // ---- Web Push (RFC 8291 encryption, RFC 8292 sender identity) ----
@@ -167,11 +216,12 @@ async function notify(env, message, now) {
 
 async function run(env, now) {
   const result = await check(env.HEALTH_URL);
-  const { state, message, delivered } = step((await get(env.DB, "state")) || START, result.kind, now);
+  const { state, alerts } = plan((await get(env.DB, "state")) || START, result, now);
   let next = state;
   // An alert counts only once a phone's push service has taken it; otherwise the next check tries again.
-  if (message && await notify(env, message, now)) {
-    next = delivered;
+  for (const { message, apply } of alerts) {
+    if (!await notify(env, message, now)) continue;
+    next = apply(next);
     await note(env.DB, `${message.title}. ${message.body}`, now);
   }
   await put(env.DB, "state", { ...next, checked: now, status: result.status });
@@ -198,8 +248,8 @@ const $=id=>document.getElementById(id),uk=t=>new Date(t).toLocaleString("en-GB"
 const words={ok:"Working normally",offline:"Offline",site:"Site is down",stale:"No new readings"};
 async function api(path,body){const r=await fetch(path,body===undefined?{cache:"no-store"}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||"Something went wrong");return r.json()}
-async function refresh(){try{const s=await api("status"),late=!s.checked||Date.now()-s.checked>600000,box=$("now");box.className=s.kind==="ok"&&!late?"ok":"bad";
-box.textContent=late?"Checks have stopped":words[s.kind];const d=document.createElement("small");
+async function refresh(){try{const s=await api("status"),late=!s.checked||Date.now()-s.checked>600000,box=$("now");box.className=s.kind==="ok"&&!late&&!s.stopped?"ok":"bad";
+box.textContent=late?"Checks have stopped":s.kind==="ok"&&s.stopped?"Online, but nothing from: "+s.stopped:words[s.kind];const d=document.createElement("small");
 d.textContent=(s.checked?"Last checked "+uk(s.checked)+" UK time. ":"")+s.phones+(s.phones===1?" phone":" phones")+" set up.";box.append(d);
 $("log").replaceChildren(...(s.events.length?s.events:[{text:"None yet"}]).map(e=>{const li=document.createElement("li");li.textContent=(e.ts?uk(e.ts)+": ":"")+e.text;return li}))}
 catch(e){$("now").textContent="Could not load the status"}}
@@ -246,7 +296,8 @@ async function page(request, env) {
     const state = (await get(env.DB, "state")) || START;
     const phones = (await env.DB.prepare("SELECT COUNT(*) AS n FROM subs").first()).n;
     const { results } = await env.DB.prepare("SELECT ts, text FROM events ORDER BY ts DESC LIMIT 20").all();
-    return json({ kind: state.kind, checked: state.checked || null, phones, events: results });
+    const stopped = Object.keys(SOURCES).filter((id) => state.readings?.[id]?.alerted);
+    return json({ kind: state.kind, stopped: list(stopped), checked: state.checked || null, phones, events: results });
   }
   if (route === "POST subscribe") {
     const sub = await request.json().catch(() => null);

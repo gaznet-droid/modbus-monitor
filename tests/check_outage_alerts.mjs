@@ -43,6 +43,42 @@ assert.deepEqual(play(n("offline", 725)).titles, [[2, "ModPi is offline"], [722,
 // An alert nobody received is tried again
 assert.deepEqual(play(n("offline", 6), (i) => i >= 4).titles, [[4, "ModPi is offline"]]);
 
+// Restarts and single sources. Each check: [kind, seconds since the Pi started, ages]
+function follow(checks, deliver = () => true) {
+  let state = w.START; const out = [];
+  checks.forEach(([kind, up, ages], i) => {
+    const r = w.plan(state, { kind, up, ages }, T0 + i * STEP);
+    state = r.state;
+    for (const a of r.alerts) if (deliver(i)) { state = a.apply(state); out.push([i, a.message.title, a.message.body]); }
+  });
+  return { state, out, titles: out.map((o) => [o[0], o[1]]) };
+}
+const run = (count, from, ages) => Array.from({ length: count }, (_, i) => ["ok", from + i * 120, ages]);
+const fine = { shed: 60, garage: 60, p275: 60, epever: 60 };
+// Steady running, jittery timing and an older Pi that sends no extras all stay quiet
+assert.deepEqual(follow(run(20, 5000, fine)).titles, []);
+assert.deepEqual(follow([["ok", 5000, fine], ["ok", 5090, fine], ["ok", 5250, fine]]).titles, []);
+assert.deepEqual(follow(n(["ok"], 20)).titles, []);
+// A quick restart is reported once
+assert.deepEqual(follow([...run(3, 5000, fine), ...run(5, 40, fine)]).titles, [[3, "ModPi restarted"]]);
+// The 27 December outage: the restart is part of the "back" message, and readings get time to return
+const old = { shed: 57000, garage: 57000, p275: 57000, epever: 57000 };
+const night = follow([...run(3, 5000, fine), ...n(["offline"], 470), ...run(6, 40, old), ...run(20, 760, fine)]);
+assert.deepEqual(night.titles.map((t) => t[1]), ["ModPi is offline", "ModPi is back"]);
+assert.match(night.out[1][2], /The Pi restarted Mon/);
+// One source stopping alerts once, by name, and says when it is back; a short gap stays quiet
+const epeverOff = { ...fine, epever: 1300 };
+const quiet = follow([...run(2, 5000, fine), ...run(60, 5240, epeverOff), ...run(4, 12440, fine)]);
+assert.deepEqual(quiet.titles, [[9, "ModPi readings stopped"], [63, "ModPi readings are back"]]);
+assert.equal(quiet.out[0][2], "Nothing from the Epever for over 30 minutes. The Pi is online.");
+assert.deepEqual(follow([...run(2, 5000, fine), ...run(4, 5240, epeverOff), ...run(4, 5720, fine)]).titles, []);
+const all = follow(run(9, 5000, old));
+assert.deepEqual(all.titles, [[7, "ModPi readings stopped"]]);
+assert.match(all.out[0][2], /Shed solar meter, Garage solar meter, 275 watt solar meter and Epever/);
+// Undelivered ones are tried again; never-stored sources are ignored
+assert.deepEqual(follow([...run(3, 5000, fine), ...run(6, 40, fine)], (i) => i >= 7).titles, [[7, "ModPi restarted"]]);
+assert.deepEqual(follow(run(20, 5000, { ...fine, epever: null })).titles, []);
+
 // Encryption: decrypt as the phone would, from RFC 8291, with node's own crypto
 const phone = crypto.createECDH("prime256v1"); phone.generateKeys();
 const auth = crypto.randomBytes(16);

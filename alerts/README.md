@@ -11,10 +11,16 @@ that has been set up:
 | Pi, Wi-Fi or house internet down (no answer, or Cloudflare 530 or 521 to 524) | 3 checks in a row, about 5 minutes |
 | Pi online, site not answering properly | 3 checks in a row, about 5 minutes |
 | Site up, grid meter readings stopped | 8 checks in a row, about 15 minutes |
+| Shed, Garage or 275 watt solar meter, or the Epever, silent for 20 minutes | 8 checks in a row, so about 35 minutes of silence |
+| The Pi has restarted | once it is answering again; part of the "back" message after an outage |
 
-It also says when things are working again, and repeats once a day while they are not. An alert
-that no phone accepted is tried again at the next check. It does not watch the plugs, Epever or
-solar meters one by one.
+It also says when things are working again, and repeats an outage alert once a day while it lasts.
+An alert that no phone accepted is tried again at the next check. The solar meters and Epever
+report day and night (checked over the three weeks to 28 December 2026), so darkness needs no
+exception. It does not watch the smart plugs or the Home tab sensors.
+
+The restart and single-source alerts use `up_s` (seconds since the Pi started) and `ages` (seconds
+since each source was last heard from) in `/health`. Without them only the first three rows apply.
 
 ## Phones
 
