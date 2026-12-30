@@ -991,7 +991,7 @@
     </article>
     <article class="dash-card dash-wide" id="dcHouse" data-state="stale" aria-label="House energy, last seven UK days">
       <header><h2>House energy</h2><span class="dash-tag" id="dcHouseTag">Waiting</span></header>
-      <div class="dash-main"><div class="dash-big" id="dcHouseBig">— kWh</div><div class="dash-tag">Today so far</div></div>
+      <div class="dash-main"><div class="dash-big" id="dcHouseBig">— Wh</div><div class="dash-tag">Today so far</div></div>
       <div class="trend-bars" id="dcHouseBars" role="img" aria-label="House energy for each of the last seven UK days"></div>
       <dl class="dash-facts trend"><div><dt>Vs yesterday by now</dt><dd id="dcHouseVs">—</dd></div><div><dt>Average finished day</dt><dd id="dcHouseAvg">—</dd></div><div><dt>Last week</dt><dd id="dcHousePrev">—</dd></div><div><dt>Highest finished day</dt><dd id="dcHouseHigh">—</dd></div></dl>
       <p class="period-note" id="dcHouseDaylight">Daylight today —</p>
@@ -1068,7 +1068,7 @@
               <span id="flowPeriod" class="period-note">Loading…</span>
             </div>
           </div>
-          <div class="flow-summary" aria-label="Energy flow totals"><div>Energy in<strong id="flowIn">— kWh</strong></div><div>To house<strong id="flowHouse">— kWh</strong></div><div>Solar share<strong id="flowSolar">—</strong></div></div>
+          <div class="flow-summary" aria-label="Energy flow totals"><div>Energy in<strong id="flowIn">— Wh</strong></div><div>To house<strong id="flowHouse">— Wh</strong></div><div>Solar share<strong id="flowSolar">—</strong></div></div>
           <div id="flowChart" role="img" aria-label="Energy flow from the panels, the battery-fed 600 watt inverter and the mains charger to the house, the battery and losses, for the period chosen above"></div>
           <p id="flowDetail" class="period-note" aria-live="polite">Tap a band or a bar for its figures.</p>
           <p id="flowNote" class="period-note"></p>
@@ -2054,7 +2054,8 @@ function flowCompute(d,p){
   }
   return {flows,parts,covered,hours:(end-start)/3600000,start,end,counted};
 }
-function flowKwh(wh){return (wh/1000).toLocaleString(undefined,{minimumFractionDigits:wh<10000?2:1,maximumFractionDigits:wh<10000?2:1})+' kWh';}
+// Energy flow figures in whole watt hours (Gareth, 27 Dec): at winter scale kWh hid everything under 5 Wh as 0.00.
+function flowWh(wh){return Math.round(wh).toLocaleString('en-GB')+' Wh';}
 function renderFlow(p){
   const label=selected==='custom'&&customBounds?ukFmt(customBounds.start,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' to '+ukFmt(customBounds.end,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):$('timeWindow').selectedOptions[0]?.textContent||'';
   $('flowPeriod').textContent=p.note?'Past 30 days':label;
@@ -2062,14 +2063,14 @@ function renderFlow(p){
   const total=r?Object.values(r.flows).reduce((a,b)=>a+b,0):0;
   if(!r||total<=0){
     $('flowChart').replaceChildren();$('flowTable').replaceChildren();
-    for(const id of ['flowIn','flowHouse'])$(id).textContent='— kWh';$('flowSolar').textContent='—';
+    for(const id of ['flowIn','flowHouse'])$(id).textContent='— Wh';$('flowSolar').textContent='—';
     $('flowDetail').textContent='';
     $('flowNote').textContent=p.error||(!flowKey||flowKey!==p.window?'Loading readings…':'Not enough readings in this period to show the energy flow. It needs the three inverters, the Epever and both meters.');
     return;
   }
   const node={};for(const [k,v] of Object.entries(r.flows)){const [a,b]=k.split('>');node[a]=(node[a]||0)+v;node[b]=(node[b]||0)+v;}
   const solar=['shed','garage','garden','unmetered'].reduce((t,k)=>t+(node[k]||0),0);
-  $('flowIn').textContent=flowKwh(total);$('flowHouse').textContent=flowKwh(node.house||0);
+  $('flowIn').textContent=flowWh(total);$('flowHouse').textContent=flowWh(node.house||0);
   $('flowSolar').textContent=Math.round(solar/total*100)+'%';
   const pct=Math.round(r.covered/r.hours*100);
   $('flowNote').textContent=[p.note,pct<95?'Readings cover '+pct+' percent of this period; the rest is left out.':'', 'The 275 watt panels and the battery-fed part of the 600 watt inverter are estimates.',
@@ -2085,11 +2086,11 @@ function flowCountedText(keys){
 }
 function flowNodeText(id,node,r){
   const name=[...FLOW_LEFT,...FLOW_RIGHT].find(n=>n[0]===id)[1],v=node[id]||0;
-  if(id==='house')return 'House '+flowKwh(v)+': 1000 watt inverter '+flowKwh(r.parts.o1)+', Garden inverter '+flowKwh(r.parts.oG)+', 600 watt inverter '+flowKwh(r.parts.o6)+'. The fridge plug recorded '+flowKwh(r.parts.f)+' of this.';
-  if(id==='unmetered')return '275 watt panels '+flowKwh(v)+', estimated: there is no meter on these panels.';
-  if(id==='battery')return '600 watt inverter '+flowKwh(v)+' · est.: the battery-fed part only, the energy drawn from the battery beyond what the Epever and the charger were putting in at the time. The rest of the 600 watt inverter\'s output is already counted in the solar and mains charger bands, so it is not counted twice.';
-  if(id==='loss')return 'Losses '+flowKwh(v)+': inverter conversion, taken as 10 percent, plus any measured solar nothing was drawing.';
-  return name+' '+flowKwh(v)+'.';
+  if(id==='house')return 'House '+flowWh(v)+': 1000 watt inverter '+flowWh(r.parts.o1)+', Garden inverter '+flowWh(r.parts.oG)+', 600 watt inverter '+flowWh(r.parts.o6)+'. The fridge plug recorded '+flowWh(r.parts.f)+' of this.';
+  if(id==='unmetered')return '275 watt panels '+flowWh(v)+', estimated: there is no meter on these panels.';
+  if(id==='battery')return '600 watt inverter '+flowWh(v)+' · est.: the battery-fed part only, the energy drawn from the battery beyond what the Epever and the charger were putting in at the time. The rest of the 600 watt inverter\'s output is already counted in the solar and mains charger bands, so it is not counted twice.';
+  if(id==='loss')return 'Losses '+flowWh(v)+': inverter conversion, taken as 10 percent, plus any measured solar nothing was drawing.';
+  return name+' '+flowWh(v)+'.';
 }
 function drawFlow(r,node,total){
   const ns='http://www.w3.org/2000/svg',el=(tag,attrs,parent)=>{const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent?.appendChild(e);return e;};
@@ -2107,19 +2108,19 @@ function drawFlow(r,node,total){
     const ts=v/node[s.id]*s.h,tt=v/node[t.id]*t.h,ys=s.y+s.used,yt=t.y+t.used;s.used+=ts;t.used+=tt;
     const g=el('linearGradient',{id:'flowGrad'+gi,gradientUnits:'userSpaceOnUse',x1:x0+barW,x2:x1,y1:0,y2:0},defs);
     el('stop',{offset:'0','stop-color':FLOW_COLOURS[s.kind]},g);el('stop',{offset:'1','stop-color':FLOW_COLOURS[t.kind]},g);
-    const xa=x0+barW,xm=(xa+x1)/2,text=s.name+' to '+t.name.toLowerCase()+': '+flowKwh(v)+' ('+Math.round(v/total*100)+'% of the energy in).';
+    const xa=x0+barW,xm=(xa+x1)/2,text=s.name+' to '+t.name.toLowerCase()+': '+flowWh(v)+' ('+Math.round(v/total*100)+'% of the energy in).';
     const path=el('path',{class:'flow-link',d:`M${xa},${ys}C${xm},${ys} ${xm},${yt} ${x1},${yt}L${x1},${yt+tt}C${xm},${yt+tt} ${xm},${ys+ts} ${xa},${ys+ts}Z`,fill:`url(#flowGrad${gi})`,'fill-opacity':'.45',tabindex:'0'},links);
     el('title',{},path).textContent=text;pick(path,text);
     path.addEventListener('mouseenter',()=>path.setAttribute('fill-opacity','.8'));path.addEventListener('mouseleave',()=>path.setAttribute('fill-opacity','.45'));
     path.addEventListener('focus',()=>path.setAttribute('fill-opacity','.8'));path.addEventListener('blur',()=>path.setAttribute('fill-opacity','.45'));
-    rows.push([s.name,t.name,flowKwh(v)]);gi++;
+    rows.push([s.name,t.name,flowWh(v)]);gi++;
   }
   for(const [col,x,anchor,tx] of [[L,x0,'end',x0-6],[R,x1,'start',x1+barW+6]])for(const n of col){
     const text=flowNodeText(n.id,node,r),g=el('g',{class:'flow-node',tabindex:'0'},nodes);
     el('rect',{x,y:n.y,width:barW,height:n.h,rx:Math.min(3,n.h/2),fill:FLOW_COLOURS[n.kind],...(n.id==='unmetered'||n.id==='battery'?{'fill-opacity':'.55',stroke:FLOW_COLOURS[n.kind],'stroke-dasharray':'3 2'}:{})},g);
     el('rect',{x:Math.min(x,tx)-(anchor==='end'?labelW-6:0),y:n.cy-minSlot/2,width:labelW+barW,height:minSlot,fill:'transparent'},g);
     const label=el('text',{x:tx,y:n.cy-3,'text-anchor':anchor},g);label.textContent=n.name;
-    const value=el('tspan',{x:tx,dy:'14',class:'flow-value'},label);value.textContent=flowKwh(node[n.id])+(n.id==='unmetered'||n.id==='battery'?' · est.':'');
+    const value=el('tspan',{x:tx,dy:'14',class:'flow-value'},label);value.textContent=flowWh(node[n.id])+(n.id==='unmetered'||n.id==='battery'?' · est.':'');
     el('title',{},g).textContent=text;pick(g,text);
   }
   $('flowChart').replaceChildren(svg);
@@ -2693,7 +2694,12 @@ function dLevel(soc){return soc<=10?'red':soc<=20?'amber':'ok';}
 
 // House energy trends: every figure is worked out by the server (/api/widget/week) on UK days;
 // the page only formats them. Date labels come from the server's UK date, never the phone clock.
-const dKwh=v=>Number.isFinite(v)?v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})+' kWh':'—';
+// Whole Wh, grouped (Gareth, 30 Dec: "Make it wh please"). Figures come from the server's Wh
+// fields; the kWh fields are 10 Wh steps, so they are only a fallback for an older server reply.
+const dHouseWh=(wh,kwh)=>{const v=Number.isFinite(wh)?wh:Number.isFinite(kwh)?kwh*1000:null;
+  return v===null?'—':Math.round(v).toLocaleString('en-GB')+' Wh';};
+const dHouseNum=(wh,kwh)=>{const v=Number.isFinite(wh)?wh:Number.isFinite(kwh)?kwh*1000:null;
+  return v===null?'—':Math.round(v).toLocaleString('en-GB');};
 const dDayLabel=(date,short)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date||'');return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',...(short?{}:{day:'numeric',month:'short'})}):'—';};
 // Daylight today (Dad, 24 Dec: sunrise to sunset): total daylight for the current UK date at the
 // house, with the sunrise and sunset clock times. Same sun maths and coordinates as the Solar
@@ -2723,22 +2729,22 @@ function daylightLine(now=Date.now()){
 function renderHouse(){
   const week=dash.week,days=week?.days||[],today=days[days.length-1];
   dCard('dcHouse',days.length?'live':'stale',days.length?'Last 7 UK days':'Waiting','none');
-  $('dcHouseBig').textContent=dKwh(today?.kwh);
+  $('dcHouseBig').textContent=dHouseWh(today?.wh,today?.kwh);
   const max=Math.max(0.01,...days.map(d=>Number.isFinite(d.kwh)?d.kwh:0));
   $('dcHouseBars').innerHTML=days.length?days.map((d,i)=>{
     const known=Number.isFinite(d.kwh),label=dDayLabel(d.date)+(i===days.length-1?' (today, still counting)':'');
-    const title=label+': '+(known?dKwh(d.kwh)+' house':'not known')+(Number.isFinite(d.importedKwh)?', '+dKwh(d.importedKwh)+' imported':'');
-    return '<div class="trend-day'+(i===days.length-1?' today':'')+(known?'':' unknown')+'" title="'+title+'"><span class="trend-val">'+(known?d.kwh.toFixed(2):'—')+'</span><span class="trend-track">'+(known?'<span style="height:'+Math.max(3,d.kwh/max*100).toFixed(1)+'%"></span>':'—')+'</span><span>'+dDayLabel(d.date,true)+'</span></div>';
+    const title=label+': '+(known?dHouseWh(d.wh,d.kwh)+' house':'not known')+((Number.isFinite(d.importedWh)||Number.isFinite(d.importedKwh))?', '+dHouseWh(d.importedWh,d.importedKwh)+' imported':'');
+    return '<div class="trend-day'+(i===days.length-1?' today':'')+(known?'':' unknown')+'" title="'+title+'"><span class="trend-val">'+(known?dHouseNum(d.wh,d.kwh):'—')+'</span><span class="trend-track">'+(known?'<span style="height:'+Math.max(3,d.kwh/max*100).toFixed(1)+'%"></span>':'—')+'</span><span>'+dDayLabel(d.date,true)+'</span></div>';
   }).join(''):'<div class="sp-empty">Collecting readings…</div>';
-  $('dcHouseBars').setAttribute('aria-label',days.length?'House energy, last seven UK days: '+days.map(d=>dDayLabel(d.date)+' '+(Number.isFinite(d.kwh)?dKwh(d.kwh):'not known')).join(', '):'House energy for each of the last seven UK days');
+  $('dcHouseBars').setAttribute('aria-label',days.length?'House energy, last seven UK days: '+days.map(d=>dDayLabel(d.date)+' '+(Number.isFinite(d.kwh)?dHouseWh(d.wh,d.kwh):'not known')).join(', '):'House energy for each of the last seven UK days');
   const vs=week?.todayVsYesterday;
-  dSet('dcHouseVs',Number.isFinite(vs?.deltaKwh)?(vs.deltaKwh>0?'+':vs.deltaKwh<0?'−':'')+dKwh(Math.abs(vs.deltaKwh))+(Number.isFinite(vs.deltaPct)?' ('+(vs.deltaPct>0?'+':vs.deltaPct<0?'−':'')+Math.abs(vs.deltaPct).toFixed(1)+'%)':''):'—');
-  dSet('dcHouseAvg',Number.isFinite(week?.averageKwhPerDay)?dKwh(week.averageKwhPerDay)+'/day ('+week.averageDaysCounted+' days)':'—');
+  dSet('dcHouseVs',Number.isFinite(vs?.deltaKwh)?(vs.deltaKwh>0?'+':vs.deltaKwh<0?'−':'')+dHouseWh(Math.abs(vs.deltaWh),Math.abs(vs.deltaKwh))+(Number.isFinite(vs.deltaPct)?' ('+(vs.deltaPct>0?'+':vs.deltaPct<0?'−':'')+Math.abs(vs.deltaPct).toFixed(1)+'%)':''):'—');
+  dSet('dcHouseAvg',Number.isFinite(week?.averageKwhPerDay)?dHouseWh(week.averageWhPerDay,week.averageKwhPerDay)+'/day ('+week.averageDaysCounted+' days)':'—');
   const prev=week?.previousWeek;
-  dSet('dcHousePrev',prev?dKwh(prev.totalKwh)+' · '+dKwh(prev.averageKwhPerDay)+'/day ('+prev.daysCounted+' days)':'—');
-  dSet('dcHouseHigh',week?.highestDay?dDayLabel(week.highestDay.date)+' · '+dKwh(week.highestDay.kwh):'—');
+  dSet('dcHousePrev',prev?dHouseWh(prev.totalWh,prev.totalKwh)+' · '+dHouseWh(prev.averageWhPerDay,prev.averageKwhPerDay)+'/day ('+prev.daysCounted+' days)':'—');
+  dSet('dcHouseHigh',week?.highestDay?dDayLabel(week.highestDay.date)+' · '+dHouseWh(week.highestDay.wh,week.highestDay.kwh):'—');
   $('dcHouseDaylight').textContent=daylightLine();
-  dSet('dcHouseNote',(Number.isFinite(today?.importedKwh)?'Imported today so far '+dKwh(today.importedKwh)+' · ':'')+'UK days · today still counting'+(days.length&&!prev?' · last week needs more counted days':''));
+  dSet('dcHouseNote',((Number.isFinite(today?.importedWh)||Number.isFinite(today?.importedKwh))?'Imported today so far '+dHouseWh(today.importedWh,today.importedKwh)+' · ':'')+'UK days · today still counting'+(days.length&&!prev?' · last week needs more counted days':''));
 }
 function renderDash(){
   const lv=dash.live,hours=dash.hour;

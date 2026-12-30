@@ -88,7 +88,8 @@ class WidgetWeekTests(unittest.TestCase):
     def test_total_leaves_unknown_days_out_and_says_so(self):
         out = w.build_week(NOW, [("2026-12-20", 1500.0), ("2026-12-21", None), ("2026-12-22", 2000.0)])
         self.assertEqual((out["totalKwh"], out["daysCounted"]), (3.5, 2))
-        self.assertEqual(out["days"][1], {"date": "2026-12-21", "kwh": None, "importedKwh": None})
+        self.assertEqual(out["days"][1], {"date": "2026-12-21", "kwh": None, "wh": None,
+                                          "importedKwh": None, "importedWh": None})
         self.assertEqual((out["totalKwh"], out["daysCounted"], out["ts"]), (3.5, 2, NOW))  # original fields unchanged
         self.assertIsNone(w.build_week(NOW, [("2026-12-21", None)]))
 
@@ -131,12 +132,26 @@ class WidgetWeekTests(unittest.TestCase):
         out = w.build_week(NOW, days, previous, yesterday_same_time_wh=4000.0)
         self.assertEqual(out["averageKwhPerDay"], 1.8)          # finished counted days only, not today
         self.assertEqual(out["averageDaysCounted"], 5)
-        self.assertEqual(out["highestDay"], {"date": "2026-12-20", "kwh": 3.0})
-        self.assertEqual(out["todayVsYesterday"], {"todayKwh": 5.0, "yesterdayKwh": 4.0,
-                                                   "deltaKwh": 1.0, "deltaPct": 25.0})
-        self.assertEqual(out["previousWeek"], {"totalKwh": 7.0, "daysCounted": 7,
-                                               "averageKwhPerDay": 1.0})
+        self.assertEqual(out["highestDay"], {"date": "2026-12-20", "kwh": 3.0, "wh": 3000})
+        self.assertEqual(out["todayVsYesterday"], {"todayKwh": 5.0, "todayWh": 5000,
+                                                   "yesterdayKwh": 4.0, "yesterdayWh": 4000,
+                                                   "deltaKwh": 1.0, "deltaWh": 1000, "deltaPct": 25.0})
+        self.assertEqual(out["previousWeek"], {"totalKwh": 7.0, "totalWh": 7000, "daysCounted": 7,
+                                               "averageKwhPerDay": 1.0, "averageWhPerDay": 1000})
         self.assertEqual(out["days"][-1]["importedKwh"], 0.5)
+
+    def test_wh_fields_carry_whole_wh_not_ten_wh_kwh_steps(self):
+        # Gareth, 30 Dec: House energy in Wh. 945 Wh imported read 0.94 kWh on the card against
+        # 945 Wh at the top; the Wh fields must carry the unrounded figure, kWh fields unchanged.
+        days = [("2026-12-29", 1549.6, 900.0), ("2026-12-30", 1149.6, 945.0)]
+        out = w.build_week(NOW, days, None, yesterday_same_time_wh=979.4)
+        self.assertEqual(out["days"][-1]["importedWh"], 945)
+        self.assertEqual(out["days"][-1]["importedKwh"], 0.94)   # original field, exact meaning
+        self.assertEqual(out["days"][-1]["wh"], 1150)
+        self.assertEqual(out["totalWh"], 2699)
+        self.assertEqual(out["averageWhPerDay"], 1550)
+        self.assertEqual(out["todayVsYesterday"]["deltaWh"], 170)
+        self.assertEqual(out["highestDay"]["wh"], 1550)
 
     def test_previous_week_is_suppressed_without_five_counted_days_each(self):
         days = [("2026-12-%02d" % d, 1000.0, None) for d in range(17, 24)]
@@ -154,8 +169,9 @@ class WidgetWeekTests(unittest.TestCase):
         self.assertEqual(out["todayVsYesterday"]["deltaKwh"], 0.5)
         self.assertIsNone(out["todayVsYesterday"]["deltaPct"])   # never divide by zero
         out = w.build_week(NOW, days, None, yesterday_same_time_wh=None)
-        self.assertEqual(out["todayVsYesterday"], {"todayKwh": 0.5, "yesterdayKwh": None,
-                                                   "deltaKwh": None, "deltaPct": None})
+        self.assertEqual(out["todayVsYesterday"], {"todayKwh": 0.5, "todayWh": 500,
+                                                   "yesterdayKwh": None, "yesterdayWh": None,
+                                                   "deltaKwh": None, "deltaWh": None, "deltaPct": None})
 
     def test_yesterday_same_time_is_uk_wall_clock(self):
         now = 1792926000000                                     # 25 Oct 2026, 11:00 UK, clocks went back

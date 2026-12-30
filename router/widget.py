@@ -128,20 +128,34 @@ def build_week(now, days, previous_days=None, yesterday_same_time_wh=None):
     previous_week = None
     if len(known) >= 5 and len(previous_known) >= 5:
         previous_week = {"totalKwh": round(sum(previous_known) / 1000, 2),
+                         "totalWh": round(sum(previous_known)),
                          "daysCounted": len(previous_known),
-                         "averageKwhPerDay": round(sum(previous_known) / len(previous_known) / 1000, 2)}
+                         "averageKwhPerDay": round(sum(previous_known) / len(previous_known) / 1000, 2),
+                         "averageWhPerDay": round(sum(previous_known) / len(previous_known))}
     highest = max(finished, key=lambda day: day[1]) if finished else None
-    return {"ts": int(now), "totalKwh": round(sum(known) / 1000, 2), "daysCounted": len(known),
+    # Whole-Wh twins of every kWh figure (Gareth, 30 Dec: House energy in Wh). The kWh fields are
+    # rounded to two decimals, i.e. 10 Wh steps, so converting them back in the page would show
+    # 940 Wh for 945 Wh imported; the Wh fields carry the unrounded totals. kWh fields keep their
+    # exact meaning for the installed Android widget.
+    return {"ts": int(now), "totalKwh": round(sum(known) / 1000, 2), "totalWh": round(sum(known)),
+            "daysCounted": len(known),
             "days": [{"date": date, "kwh": _round(None if wh is None else wh / 1000, 2),
-                      "importedKwh": _round(None if imported is None else imported / 1000, 2)}
+                      "wh": _round(wh, 0),
+                      "importedKwh": _round(None if imported is None else imported / 1000, 2),
+                      "importedWh": _round(imported, 0)}
                      for date, wh, imported in days],
             "averageKwhPerDay": _round(sum(wh for _, wh in finished) / len(finished) / 1000, 2) if finished else None,
+            "averageWhPerDay": _round(sum(wh for _, wh in finished) / len(finished), 0) if finished else None,
             "averageDaysCounted": len(finished),
             "todayVsYesterday": {
                 "todayKwh": _round(None if today_wh is None else today_wh / 1000, 2),
+                "todayWh": _round(today_wh, 0),
                 "yesterdayKwh": _round(None if yesterday_same_time_wh is None else yesterday_same_time_wh / 1000, 2),
+                "yesterdayWh": _round(yesterday_same_time_wh, 0),
                 "deltaKwh": _round(None if delta is None else delta / 1000, 2),
+                "deltaWh": _round(delta, 0),
                 "deltaPct": _round(delta / yesterday_same_time_wh * 100, 1)
                             if delta is not None and yesterday_same_time_wh else None},
             "previousWeek": previous_week,
-            "highestDay": {"date": highest[0], "kwh": round(highest[1] / 1000, 2)} if highest else None}
+            "highestDay": {"date": highest[0], "kwh": round(highest[1] / 1000, 2),
+                           "wh": round(highest[1])} if highest else None}
