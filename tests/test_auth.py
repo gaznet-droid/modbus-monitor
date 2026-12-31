@@ -90,10 +90,13 @@ class AuthHttpBase(unittest.TestCase):
         self.assertEqual(data['redirect_uri'], ORIGIN + '/auth/google/callback')
         payload = auth.b64e(json.dumps(self.claims).encode())
         return {'id_token': 'header.' + payload + '.signature'}
-    def request(self, path, method='GET', body=None, cookie=None, origin=ORIGIN):
+    def request(self, path, method='GET', body=None, cookie=None, origin=ORIGIN, extra=None):
         headers = {'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'}
         if cookie: headers['Cookie'] = cookie
-        if body is not None: headers.update({'Content-Type': 'application/json', 'Origin': origin})
+        if body is not None:
+            headers['Content-Type'] = 'application/json'
+            if origin is not None: headers['Origin'] = origin
+        if extra: headers.update(extra)
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try: return urllib.request.build_opener(NoRedirect).open(req, timeout=3)
@@ -361,9 +364,36 @@ class BondsProxyTests(AuthHttpBase):
         self.assertEqual(self.seen[-1][1], '/')
         with self.request('/auth/state', cookie=cookie) as r:
             self.assertTrue(json.load(r)['bonds'])
-        self.assertEqual(self.post('/bonds/bonds/add', {'n': 1}, cookie, origin='https://evil.test')[0], 403)
+        with self.request('/bonds/bonds/add', 'POST', {'n': 1}, cookie, origin='https://evil.test',
+                          extra={'Sec-Fetch-Site': 'cross-site'}) as r:
+            self.assertEqual(r.status, 403)
+            refused = r.read()
+            self.assertIn(b"wasn't added", refused); self.assertIn(ORIGIN.encode() + b'/bonds/', refused)
+        self.assertEqual(self.seen, [('GET', '/people', None), ('GET', '/', None)])  # never reached tracker
         with self.request('/bonds/bonds/add', 'POST', {'n': 1}, cookie) as r:
             self.assertEqual((r.status, r.headers['Location']), (303, '/bonds/bonds?ok=1'))
         self.assertEqual(self.seen[-1], ('POST', '/bonds/add', b'{"n": 1}'))
         self.upstream.shutdown(); self.upstream.server_close()
         self.assertEqual(self.status('/bonds/', cookie=cookie)[0], 502)
+
+    def test_bonds_post_origin_fallbacks(self):
+        # Dad's "Wrong origin" adding a bond: exact Origin is not the only proof a
+        # browser form came from our own pages, but cross-site must stay refused.
+        self.enable(); _, cookie = self.google()
+        def attempt(origin, extra=None):
+            with self.request('/bonds/bonds/add', 'POST', {'n': 1}, cookie, origin=origin, extra=extra) as r:
+                r.read(); return r.status
+        before = len(self.seen)
+        self.assertEqual(attempt(None, {'Sec-Fetch-Site': 'same-origin'}), 303)       # webview dropped Origin
+        self.assertEqual(attempt('https://www.example.test', {'Sec-Fetch-Site': 'same-origin'}), 303)  # alt host, same origin as page
+        self.assertEqual(attempt(None, {'Referer': ORIGIN + '/bonds/people'}), 303)  # no Origin, exact Referer
+        self.assertEqual(attempt('null', {'Sec-Fetch-Site': 'same-origin'}), 303)
+        self.assertEqual(len(self.seen), before + 4)
+        for origin, extra in [('https://evil.test', {'Sec-Fetch-Site': 'cross-site'}),
+                              ('https://sub.example.test', {'Sec-Fetch-Site': 'same-site'}),
+                              (None, {'Sec-Fetch-Site': 'cross-site'}),
+                              (None, {'Referer': 'https://evil.test/bonds/'}),
+                              (None, None),
+                              ('null', None)]:
+            self.assertEqual(attempt(origin, extra), 403, (origin, extra))
+        self.assertEqual(len(self.seen), before + 4)  # refused posts never reached the tracker

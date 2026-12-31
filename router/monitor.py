@@ -431,6 +431,36 @@ def rewrite_bonds_html(body):
         body=body.replace(attr,attr[:-1]+BONDS_PREFIX.encode()+b"/")
     return body.replace(b"<header>",b"<header>"+BONDS_BACK,1)
 
+def _header_origin(value):
+    """Scheme://host[:port] of an Origin/Referer header, or None. For logging/comparison only."""
+    if not value: return None
+    try: parsed=urlsplit(value.strip())
+    except ValueError: return None
+    if parsed.scheme not in ("http","https") or not parsed.netloc: return None
+    return parsed.scheme+"://"+parsed.netloc
+
+def bonds_post_allowed(headers, expected_origin):
+    """CSRF check for a Premium Bonds form POST.
+
+    Exact Origin passes. Otherwise the browser-set Sec-Fetch-Site must say
+    same-origin (a cross-site or same-site attacker page cannot make a browser
+    send that, and the SameSite=Lax session cookie is withheld on cross-site
+    POSTs anyway), or, with no Origin, a Referer from the exact origin.
+    A non-browser caller could forge any of these, but it would need the
+    session cookie first, at which point Origin is forgeable too.
+    """
+    origin=headers.get("Origin")
+    if origin==expected_origin: return True
+    if (headers.get("Sec-Fetch-Site") or "").strip().lower()=="same-origin": return True
+    if not origin or origin.strip().lower()=="null":
+        return _header_origin(headers.get("Referer"))==expected_origin
+    return False
+
+def _log_value(value):
+    """Short printable header value for a log line; never a cookie or body."""
+    if value is None: return "-"
+    return "".join(c if 32<=ord(c)<127 else "?" for c in value)[:100] or "-"
+
 def week_days(now, count=7):
     """The last count UK days, today last: [(date, start ms, end ms)], today ending now.
     Day boundaries are Europe/London whatever timezone the viewer is in."""
@@ -605,8 +635,20 @@ def handler(store, web, voltage=None, tuya=None, ewelink=None, auth=None, bonds_
                 return self.send(404,{"error":"Not found"})
             body=None;headers={"Accept":self.headers.get("Accept","text/html")}
             if method=="POST":
-                if self.headers.get("Origin")!=auth.settings()["origin"]:
-                    return self.send(403,{"error":"Wrong origin"})
+                expected=auth.settings()["origin"]
+                if not bonds_post_allowed(self.headers,expected):
+                    LOG.warning("bonds: refused POST %s origin=%s sec-fetch-site=%s referer-origin=%s",
+                                urlsplit(self.path).path,_log_value(self.headers.get("Origin")),
+                                _log_value(self.headers.get("Sec-Fetch-Site")),
+                                _header_origin(self.headers.get("Referer")) or "-")
+                    return self.send(403,("<!doctype html><meta name=viewport content='width=device-width'>"
+                        "<body style='font-family:sans-serif;background:#090d16;color:#f8fafc;padding:2rem'>"
+                        "<h1>Premium Bonds</h1><p>That bond wasn't added: the form didn't come from the "
+                        "monitor's own address, so it was refused before it reached the tracker.</p>"
+                        "<p>Open <a style='color:#38bdf8' href='"+expected+"/bonds/'>"+expected+"/bonds/</a> "
+                        "in your browser, sign in there, and add it again. "
+                        "<a style='color:#38bdf8' href='/'>Back to the monitor</a></p>").encode(),
+                        "text/html; charset=utf-8")
                 try:
                     length=int(self.headers.get("Content-Length",""))
                     if not 0<=length<=1048576: raise ValueError()
