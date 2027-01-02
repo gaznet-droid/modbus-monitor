@@ -113,6 +113,26 @@ class SystemDiagramPage(unittest.TestCase):
             self.assertAlmostEqual(ly, ey, delta=1, msg=kind)
             self.assertAlmostEqual(ly2, by + bh, delta=4, msg=kind)
 
+    def test_fridge_box_under_total_solar_shows_watts_now_not_in_total(self):
+        # Dad circled the empty space below Total solar to house, above the Garden panel.
+        self.assertEqual(HTML.count('id="sysFridge"'), 2)
+        self.assertEqual(HTML.count('>Fridge now<'), 2)
+        for kind in ('narrow', 'wide'):
+            found = boxes(svg_section(kind))
+            out, fridge, panel = found['sysOutput'], found['sysFridge'], found['sysPGarden']
+            self.assertGreaterEqual(fridge[1], out[1] + out[3], kind)  # below Total solar to house
+            self.assertLessEqual(fridge[1] + fridge[3], panel[1], kind)  # above Garden panel
+            self.assertLess(abs(fridge[0] - out[0]), 1, kind)  # same column
+            for gid, rect in found.items():
+                if gid != 'sysFridge':
+                    self.assertFalse(overlaps(fridge, rect), '%s overlaps %s' % (kind, gid))
+        system = HTML.split('function renderSystem', 1)[1].split('async function readSystem', 1)[0]
+        self.assertIn("['fridge','Fridge']", system)
+        parts = system.split('const parts=', 1)[1].split(']', 1)[0]
+        self.assertNotIn('Fridge', parts)
+        self.assertIn('fridge is part of house use', HTML)
+        self.assertIn('not added to the solar total', HTML)
+
     def test_inverter_plug_graphics_light_when_the_feed_is_on(self):
         # The three inverter plug drawings had no ids and no .on style, so they stayed grey.
         for name in ('sysPlugGardenUp', 'sysPlug1000', 'sysPlug600',
@@ -126,11 +146,11 @@ class SystemDiagramPage(unittest.TestCase):
         self.assertIn("sysLine('GardenUp',power.GarInv>0)", HTML)
 
 
-DEVICES = ['output', 'inv1000', 'inv600', 'garden', 'shed', 'garage', 'p275', 'epever', 'charger']
+DEVICES = ['output', 'inv1000', 'inv600', 'garden', 'shed', 'garage', 'p275', 'epever', 'charger', 'fridge']
 BOX_DEVICE = {'sysOutput': 'output', 'sysInv1000': 'inv1000', 'sysInv600': 'inv600',
               'sysGarInv': 'garden', 'sysPGarden': 'garden', 'sysGarden': 'garden',
               'sysPShed': 'shed', 'sysShed': 'shed', 'sysPGarage': 'garage', 'sysGarage': 'garage',
-              'sysP275': 'p275', 'sys275': 'p275', 'sysEpever': 'epever', 'sysBatt': 'epever', 'sysCharger': 'charger'}
+              'sysP275': 'p275', 'sys275': 'p275', 'sysEpever': 'epever', 'sysBatt': 'epever', 'sysCharger': 'charger', 'sysFridge': 'fridge'}
 
 
 class SystemDetailPage(unittest.TestCase):
@@ -139,7 +159,7 @@ class SystemDetailPage(unittest.TestCase):
         for gone in ('sysGo', 'sysFocus', 'selectEwelinkDevice', 'role="link"'):
             self.assertNotIn(gone, HTML)
 
-    def test_every_box_opens_one_of_the_nine_devices_in_both_layouts(self):
+    def test_every_box_opens_one_of_the_ten_devices_in_both_layouts(self):
         for kind in ('narrow', 'wide'):
             found = dict(re.findall(r'<g id="(sys\w+)" data-dev="(\w+)"', svg_section(kind)))
             self.assertEqual(found, BOX_DEVICE, kind)
@@ -149,12 +169,12 @@ class SystemDetailPage(unittest.TestCase):
                     self.assertIn(attr, tag, gid)
         self.assertEqual(set(BOX_DEVICE.values()), set(DEVICES))
 
-    def test_nine_device_buttons_in_order(self):
+    def test_ten_device_buttons_in_order(self):
         tabs = HTML.split('id="sysDetailTabs"', 1)[1].split('</div>', 1)[0]
         self.assertEqual(re.findall(r'<button type="button" role="tab" data-dev="(\w+)"', tabs), DEVICES)
         names = re.findall(r'</svg><span>([^<]+)</span><span class="tab-temp" data-watts>', tabs)
         self.assertEqual(names, ['Total to house', '1000 W inverter', '600 W inverter', 'Garden', 'Shed', 'Garage', '275',
-                                 'Epever and battery', 'Charger'])
+                                 'Epever and battery', 'Charger', 'Fridge'])
         script = HTML.split('const SYS_DEVICES=', 1)[1].split('};', 1)[0]
         self.assertEqual(re.findall(r'^\s*(\w+):\{name:', script, re.M), DEVICES)
 
